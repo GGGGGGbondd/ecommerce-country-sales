@@ -1,0 +1,65 @@
+% !TeX root = ../GROUP_NO_GROUP_NAME.tex
+\section{Lower Prices, More Units per Sales Line?}
+\label{sec:price-quantity}
+
+\subsection{Problem Analysis}
+
+Section~4 identified the best-selling products. For 08ecomm, a UK-based online wholesaler selling to customers in the UK and abroad, we ask whether a sales line typically contains more units when the same item sells below its usual price in that customer country and month. Global Superstore records discounts and profits, allowing a second comparison across discount bands: how many units does a typical line contain, and what margin do those sales earn?
+
+\subsection{Data and Methods}
+
+\subsubsection{08ecomm: comparing prices for the same product}
+
+We use the 522,571 positive merchandise lines from Section~4, after excluding known charges and adjustments. A product is identified by its stock code and normalized description. For each product sold in the same country and calendar month, we take the median observed unit price as its reference price. This keeps the comparison within the same item, market and month. The file provides observed selling prices but gives no list price or discount rate.
+
+We compare the median quantity on lines priced below the reference with the median quantity on lines priced exactly at the reference. Higher-priced lines help establish the reference and are then set aside. Each side must have at least three lines. Each qualifying group counts once, whether it contains six lines or several hundred.
+
+\begin{lstlisting}[caption={Comparing quantities within a product, country and month}]
+reference = data.groupby(KEY)["UnitPrice"].transform("median")
+data["PriceGroup"] = np.select(
+    [data["UnitPrice"] < reference, data["UnitPrice"] == reference],
+    ["Lower", "Reference"], default="Higher")
+compared = data.loc[data["PriceGroup"] != "Higher"]
+stats = compared.groupby(KEY + ["PriceGroup"])["Quantity"].agg(
+    Lines="size", MedianUnits="median").unstack()
+stats = stats.loc[(stats["Lines", "Lower"] >= 3) &
+                  (stats["Lines", "Reference"] >= 3)].copy()
+\end{lstlisting}
+
+For example, the UK reference price for the Regency Cakestand 3 Tier was \pounds12.75 in December 2010. The 94 lines at that price had a median of two units. The 40 lower-priced lines had a median of 16. This product contributes one group to the \emph{more units} category in Figure~\ref{fig:price-quantity-margin}.
+
+\subsubsection{Global Superstore: comparing recorded discount bands}
+
+We use all 51,290 positive sales lines and the discount recorded on each. Table~\ref{tab:discount-price-quantity} reports the median units per line and the aggregate profit margin for each band. We calculate margin as total recorded profit divided by total recorded sales within the band. The recorded sales already reflect the discount. Both datasets use sales before return adjustment.
+
+\clearpage
+\subsection{Results and Interpretation}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{../outputs/price_quantity/figures/price_quantity_margin.pdf}
+\caption{Purchase quantity and pricing in the two datasets. Panel (a) compares median units per line in 3,484 eligible groups. In panel (b), bars show aggregate profit margin and the counts below each discount band give median units per line.}
+\label{fig:price-quantity-margin}
+\end{figure}
+
+\textbf{08ecomm.} The comparison covers 117,223 lines (22.4\% of merchandise lines) priced below or at the reference in eligible groups. UK customers account for 3,478 of the 3,484 groups. The lower-priced lines had a higher median quantity in 3,036 of 3,484 eligible groups (87.1\%). The two medians were equal in 243 groups (7.0\%) and lower in 205 (5.9\%). Requiring five lines on each side leaves 1,819 groups, of which 85.7\% have a higher median quantity at the lower price. The pattern is consistent with buyers receiving a lower price on bulk purchases. The records do not establish whether the price or the quantity was agreed first.
+
+\begin{table}[H]
+\centering\small
+\caption{Global Superstore sales and profit by recorded discount. Amounts are in source-data units. Each interval includes its upper endpoint.}
+\label{tab:discount-price-quantity}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Discount & Sales lines & Median units/line & Sales & Profit & Margin \\
+\midrule
+0\%             & 29,009 & 3 & 6,992,410.95 & 1,770,695.27 & 25.3\% \\
+$>0$--20\%      & 10,953 & 3 & 3,719,880.18 &   511,444.10 & 13.7\% \\
+$>20$--40\%     &  4,367 & 3 & 1,083,897.81 &  $-187,271.06$ & $-17.3$\% \\
+$>40$\%         &  6,961 & 2 &   846,312.97 &  $-627,411.02$ & $-74.1$\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Global Superstore.} Median quantity held at three units through the first three bands and fell to two above 40\% discount. The two bands above 20\% together generated 15.3\% of recorded sales and a combined loss of 814,682.09. Above 40\% discount, all three categories had negative aggregate margins: furniture ($-79.6$\%), office supplies ($-76.7$\%) and technology ($-67.0$\%).
+
+\textbf{Interpreting the difference.} For the UK wholesaler, lower-priced lines typically contained more units when the same product could be compared within a customer country and month. In Global Superstore, the median stayed at three units through 40\% discount and was two units in the highest band, even though the latter accounted for a substantial loss.

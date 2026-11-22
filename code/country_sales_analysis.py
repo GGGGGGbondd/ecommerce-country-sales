@@ -37,14 +37,14 @@ COUNTRY_MAPPING = {
     "RSA": "South Africa",
 }
 SPECIAL_LABELS = {
-    "Unspecified", 
-    "European Community", 
+    "Unspecified",
+    "European Community",
     "Channel Islands"
 }
 COLORS = {
-    "a": "#1f77b4",
-    "b": "#d62728",
-    "accent": "#2ca02c",
+    "a": "#2E5E8C",
+    "b": "#C8553D",
+    "accent": "#C8553D",
     "neutral": "#6b7280",
     "grid": "#d1d5db",
 }
@@ -62,13 +62,13 @@ DATASETS = (
     DatasetConfig(
         key="dataset_a",
         label="Dataset A (08ecomm)",
-        path=DATA_DIR / "dataset_a_08ecomm_cleaned.csv",
+        path=DATA_DIR / "08ecomm_cleaned.csv",
         date_column="InvoiceDate",
     ),
     DatasetConfig(
         key="dataset_b",
         label="Dataset B (Global Superstore)",
-        path=DATA_DIR / "dataset_b_global_superstore_cleaned.csv",
+        path=DATA_DIR / "Global_Superstore_cleaned.csv",
         date_column="InvoiceDate",
     ),
 )

@@ -1,0 +1,72 @@
+% !TeX program = xelatex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm,footskip=13mm]{geometry}
+\usepackage{fontspec,xeCJK}
+\setmainfont{Latin Modern Roman}
+\setmonofont{Latin Modern Mono}
+\IfFontExistsTF{SimSun}{\setCJKmainfont{SimSun}\setCJKmonofont{SimSun}}{\setCJKmainfont{FandolSong-Regular}\setCJKmonofont{FandolFang-Regular}}
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,tabularx,float,enumitem,xcolor,listings,caption,placeins,xurl}
+\usepackage[bookmarksnumbered,hidelinks]{hyperref}
+\hypersetup{pdftitle={Data Workshop — Group Report, Sections 1–6}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt plus 1pt minus 1pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.16}
+\renewcommand{\topfraction}{.94}
+\renewcommand{\bottomfraction}{.86}
+\renewcommand{\textfraction}{.06}
+\renewcommand{\floatpagefraction}{.72}
+\setcounter{tocdepth}{2}
+\raggedbottom
+\setlist{itemsep=2pt,topsep=3pt,parsep=0pt}
+\captionsetup{font=small,labelfont=bf,labelsep=period,skip=5pt}
+\captionsetup[table]{position=top}
+\definecolor{codepaper}{HTML}{F4F6F8}
+\definecolor{codeedge}{HTML}{D2DAE0}
+\definecolor{inkblue}{HTML}{28577F}
+\definecolor{inkgreen}{HTML}{376E67}
+\definecolor{inkgray}{HTML}{52606C}
+\lstdefinestyle{analysispython}{
+  language=Python, basicstyle=\ttfamily\fontsize{9}{11.3}\selectfont,
+  keywordstyle=\color{inkblue}, commentstyle=\color{inkgray},
+  stringstyle=\color{inkgreen}, backgroundcolor=\color{codepaper},
+  rulecolor=\color{codeedge}, frame=single, framerule=.35pt,
+  framesep=4pt, xleftmargin=5pt, xrightmargin=5pt,
+  aboveskip=7pt, belowskip=7pt, captionpos=t, breaklines=true,
+  breakatwhitespace=false, breakindent=12pt, columns=fullflexible,
+  keepspaces=true, showstringspaces=false, tabsize=4, numbers=none}
+\lstset{style=analysispython}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\reportfigure}[1]{\includegraphics[width=\linewidth,height=.54\textheight,keepaspectratio]{#1}}
+\newenvironment{methodvariables}{%
+  \par\smallskip\begingroup\small
+  \renewcommand{\arraystretch}{1.08}%
+  \noindent\begin{tabular}{@{}p{0.32\linewidth}p{\dimexpr0.68\linewidth-2\tabcolsep\relax}@{}}%
+  \toprule
+  \textbf{Variable or field} & \textbf{Meaning} \\
+  \midrule
+}{%
+  \bottomrule
+  \end{tabular}\par\endgroup\smallskip
+}
+
+\begin{document}
+\tableofcontents
+\clearpage
+\input{sections/01_data_preparation}
+\clearpage
+\input{sections/02_customer_distribution}
+\clearpage
+\input{sections/03_country_sales}
+\clearpage
+\input{sections/04_product_analysis}
+\clearpage
+\input{sections/05_time_analysis}
+\clearpage
+\input{sections/06_price_quantity}
+\clearpage
+\input{sections/limitations}
+\end{document}
