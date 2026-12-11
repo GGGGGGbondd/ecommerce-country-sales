@@ -1,0 +1,240 @@
+% !TeX root = ../../report.tex
+\section{Further Findings: Pricing, Margin, and Basket Structure}
+\label{sec:further-findings}
+
+Building on the customer, geographic, product, and time-series analyses in Sections~1--5, this section adds two cross-dataset findings. The first stays at the \textbf{sales-line level} and examines how lower prices or recorded discounts relate to units per line and profit margin. The second moves to the \textbf{order level} and breaks each basket into distinct products, units per product, and average selling price to see how large orders differ from ordinary ones. Both analyses use the cleaned tables from Section~1 before return adjustment, keeping amounts in each dataset's original units. Run \verb|python parts/6/section6_analysis.py| from the report root to reproduce all tables and figures.
+
+% ===========================================================================
+% Finding 1
+% ===========================================================================
+\subsection{Finding 1: Lower Prices, More Units per Sales Line?}
+\label{subsec:price-quantity}
+
+\subsubsection{Problem Analysis}
+
+Section~4 profiled the best-selling products and their price bands, but did not test whether lower prices on the same item correspond to larger line quantities. For 08ecomm, a UK-based online wholesaler selling domestically and abroad, the records list actual selling prices with no list price or discount rate. We therefore compare lines priced below an item's typical price against lines at that typical price within the same country and calendar month. Global Superstore records discounts, sales, and profits on each line, allowing a second comparison across recorded discount bands for both units per line and aggregate profit margin.
+
+\subsubsection{Data and Methods}
+
+\paragraph{08ecomm: comparing prices for the same product}
+We use the 522,571 positive merchandise lines from Section~4, excluding the 2,306 flagged service and adjustment lines. A product is identified by its stock code (\code{StockCode}) and uppercase, whitespace-normalized description (\code{Description}). To compare prices within the same item, market, and month, we group lines by \code{(StockCode, Description, Country, Month)} and take the median observed unit price as the group's \textbf{reference price}.
+
+Each line is then labeled \code{Lower} (below the reference price), \code{Reference} (equal to it), or \code{Higher} (above it). Higher-priced lines help establish the reference price and are then set aside. We compare median units per line between \code{Lower} and \code{Reference} lines for every group with at least three lines on each side. Each qualifying group counts once, regardless of whether it contains six lines or several hundred (Listing~\ref{lst:f1-ecomm}).
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Comparing quantities within a product, country, and month (08ecomm)},label={lst:f1-ecomm}]
+KEY = ["StockCode", "Description", "Country", "Month"]
+reference = data.groupby(KEY)["UnitPrice"].transform("median")
+data["PriceGroup"] = np.select(
+    [data["UnitPrice"] < reference, data["UnitPrice"] == reference],
+    ["Lower", "Reference"], default="Higher")
+compared = data.loc[data["PriceGroup"] != "Higher"]
+stats = compared.groupby(KEY + ["PriceGroup"])["Quantity"].agg(
+    Lines="size", MedianUnits="median").unstack()
+stats = stats.loc[(stats["Lines", "Lower"] >= 3) &
+                  (stats["Lines", "Reference"] >= 3)].copy()
+\end{lstlisting}
+\end{minipage}\par
+
+\begin{methodvariables}
+\code{KEY} & Grouping key: stock code, normalized description, country, and calendar month. \\
+\code{reference} & Median observed \code{UnitPrice} within each group. \\
+\code{PriceGroup} & Line price relative to the reference: \code{Lower}, \code{Reference}, or \code{Higher}. \\
+\code{Lines}, \code{MedianUnits} & Line count and median units per line for \code{Lower} and \code{Reference} lines. \\
+\end{methodvariables}
+
+For example, the UK reference price for the \textit{Regency Cakestand 3 Tier} was 12.75 in December 2010. The 94 lines at that price had a median of 2 units, while the 40 lower-priced lines had a median of 16 units. This product contributes one group to the \emph{More units} category in Figure~\ref{fig:price-quantity-margin}(a).
+
+\paragraph{Global Superstore: comparing recorded discount bands}
+We use all 51,290 positive order lines and their recorded \code{Discount}, \code{Quantity}, \code{Sales}, and \code{Profit} fields (where \code{Sales} already reflects the discount). Lines are grouped into four bands: 0\%, $>0$--20\%, $>20$--40\%, and $>40\%$ (each interval includes its upper endpoint). For each band, we compute line count, median units per line, total sales, total profit, and aggregate profit margin (total profit divided by total sales), and check category-level margins above 40\% discount (Listing~\ref{lst:f1-superstore}).
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Grouping Global Superstore lines by recorded discount band},label={lst:f1-superstore}]
+BANDS = ["0%", "(0%, 20%]", "(20%, 40%]", ">40%"]
+data["Band"] = pd.cut(
+    data["Discount"], [-0.001, 0, 0.20, 0.40, 1.0],
+    labels=BANDS, include_lowest=True)
+bands = data.groupby("Band", observed=True).agg(
+    Lines=("Sales", "size"), MedianUnits=("Quantity", "median"),
+    Sales=("Sales", "sum"), Profit=("Profit", "sum"))
+bands["Margin"] = bands["Profit"] / bands["Sales"]
+\end{lstlisting}
+\end{minipage}\par
+
+\subsubsection{Results and Interpretation}
+
+Figure~\ref{fig:price-quantity-margin} shows the two datasets side by side, and Table~\ref{tab:discount-price-quantity} gives the exact figures for Global Superstore.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{parts/6/figures/price_quantity_margin.pdf}
+\caption{Purchase quantity and pricing in the two datasets. Panel~(a) compares median units per line across 3,484 eligible groups in 08ecomm. In panel~(b), bars show aggregate profit margin by discount band in Global Superstore and the labels below each band give median units per line.}
+\label{fig:price-quantity-margin}
+\end{figure}
+
+\textbf{08ecomm.}
+The 3,484 eligible groups cover 117,223 lines priced below or at the reference (22.4\% of merchandise lines), with UK customers accounting for 3,478 groups. Lower-priced lines had a higher median quantity in 3,036 groups (87.1\%), the same median in 243 groups (7.0\%), and a lower median in 205 groups (5.9\%). Raising the minimum threshold to five lines per side leaves 1,819 groups, of which 85.7\% still show a higher median at the lower price. This pattern fits wholesale bulk pricing, though the transaction log does not show whether price or quantity was agreed first.
+
+\begin{table}[H]
+\centering\small
+\caption{Global Superstore sales, profit, and median units per line by recorded discount band. Amounts are in source-data units; each interval includes its upper endpoint.}
+\label{tab:discount-price-quantity}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Discount band & Sales lines & Median units/line & Sales & Profit & Margin \\
+\midrule
+0\%             & 29,009 & 3 & 6,992,410.95 & 1,770,695.27 & 25.3\% \\
+$>0$--20\%      & 10,953 & 3 & 3,719,880.18 &   511,444.10 & 13.7\% \\
+$>20$--40\%     &  4,367 & 3 & 1,083,897.81 &  $-187,271.06$ & $-17.3$\% \\
+$>40\%$         &  6,961 & 2 &   846,312.97 &  $-627,411.02$ & $-74.1$\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Global Superstore.}
+Median quantity held steady at 3 units across the first three bands and fell to 2 units above 40\% discount. At the same time, aggregate margin dropped sharply from 25.3\% at 0\% discount and 13.7\% at $>0$--20\% to $-17.3$\% at $>20$--40\% and $-74.1$\% above 40\%. Together, the two bands above 20\% generated 15.3\% of sales and a combined loss of 814,682.09. Above 40\% discount, all three categories recorded negative aggregate margins: Furniture ($-79.6$\%), Office Supplies ($-76.7$\%), and Technology ($-67.0$\%).
+
+\textbf{Cross-dataset comparison.}
+For the UK wholesaler, lower-priced lines typically contained more units when the same product could be compared within a country and month. In Global Superstore, the median stayed at 3 units up to 40\% discount and dropped to 2 units in the deepest band, while both bands above 20\% recorded negative aggregate margins.
+
+% ===========================================================================
+% Finding 2
+% ===========================================================================
+\subsection{Finding 2: How Do Large Orders Differ?}
+\label{subsec:basket-decomposition}
+
+\subsubsection{Problem Analysis}
+
+Section~4 examined individual products. Here we step up to the \textbf{order level} and ask a direct question: \textbf{how do large orders differ from ordinary ones? Do they contain more distinct products, more units of each product, or higher-priced items?}
+
+\subsubsection{Data and Methods}
+
+\paragraph{Order and product definitions}
+We use the same positive merchandise lines (522,571 in 08ecomm; 51,290 in Global Superstore) and the same product key as Section~4 and Finding~1. Following Section~4, an order is identified by \code{InvoiceNo} in 08ecomm (19,773 orders) and by the five-field key \code{(InvoiceNo, Market, CustomerID, InvoiceDate, Country)} in Global Superstore (25,754 orders) to handle reused order numbers. If the same product appears on multiple lines of one order, it is counted \textbf{once} toward distinct products (2,006 orders in 08ecomm and 33 in Global Superstore), while its units and sales are summed into the order totals. Section~5 reports distinct invoice identifiers from all retained sales lines, so its counts follow a different convention.
+
+\paragraph{Three order metrics and grouping rule}
+For every order, we split order sales into three straightforward measures:
+\begin{itemize}
+  \item \textbf{Distinct products}: the number of unique products in the order;
+  \item \textbf{Units per product}: total order units divided by distinct products;
+  \item \textbf{Average selling price}: total order sales divided by total order units.
+\end{itemize}
+On any single order, the three measures multiply directly to order sales:
+\[
+\text{Order sales} = \text{Distinct products} \times \text{Units per product} \times \text{Average selling price}.
+\]
+It is important to distinguish \textbf{units per product} from \textbf{total units} in an order. For instance, an order of 10 products at 5 units each has 50 total units, but only 5 units per product. Total units reflects both variety and quantity per item, whereas units per product isolates how many units are bought of each chosen item. We report the three core measures alongside total units as a reference.
+
+We first describe typical baskets using the share of single-product orders and overall order medians. Within each dataset, we then define \textbf{normal orders} as those between the 40th and 60th percentiles of order sales (inclusive) and \textbf{large orders} as those at or above the 90th percentile, and compare their medians. For cross-dataset comparison, we report the ratio of the large-order median to the normal-order median while keeping original monetary units in each dataset's tables (Listing~\ref{lst:f2-basket}).
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Computing the three basket metrics and splitting normal vs. large orders},label={lst:f2-basket}]
+merch["ProductKey"] = merch["StockCode"] + "||" + merch["Description"]
+orders = merch.groupby(order_key, dropna=False).agg(
+    DistinctProducts=("ProductKey", "nunique"),
+    TotalUnits=("Quantity", "sum"),
+    OrderSales=("Sales", "sum"),
+).reset_index()
+orders["UnitsPerProduct"] = orders["TotalUnits"] / orders["DistinctProducts"]
+orders["AvgSellingPrice"] = orders["OrderSales"] / orders["TotalUnits"]
+
+p40, p60, p90 = orders["OrderSales"].quantile([0.40, 0.60, 0.90])
+normal = orders.loc[(orders["OrderSales"] >= p40) & (orders["OrderSales"] <= p60)]
+large = orders.loc[orders["OrderSales"] >= p90]
+\end{lstlisting}
+\end{minipage}\par
+
+\begin{methodvariables}
+\code{order_key} & Order identifier: \code{InvoiceNo} for 08ecomm; order number, market, customer, date, and country for Global Superstore. \\
+\code{ProductKey} & Combined stock code and normalized description; duplicate lines of the same item within an order count once. \\
+\code{DistinctProducts} & Number of unique products in an order. \\
+\code{UnitsPerProduct} & Total order units divided by distinct products (distinct from \code{TotalUnits}). \\
+\code{AvgSellingPrice} & Total order sales divided by total order units, in source-data units. \\
+\code{normal}, \code{large} & Orders in the 40th--60th sales percentiles and orders at or above the 90th percentile. \\
+\end{methodvariables}
+
+\subsubsection{Typical Basket Profiles}
+
+Table~\ref{tab:basket-typical} and Figure~\ref{fig:basket-typical} summarize what an ordinary basket looks like in each dataset.
+
+\begin{table}[H]
+\centering\small
+\caption{Typical order baskets across all merchandise orders. Medians are shown with interquartile ranges (25th--75th percentiles) in parentheses; monetary amounts remain in source-data units.}
+\label{tab:basket-typical}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Measure & 08ecomm & Global Superstore \\
+\midrule
+Merchandise orders & 19,773 & 25,754 \\
+Single-product orders (share) & 1,500 (7.6\%) & 12,970 (50.4\%) \\
+Median order sales & 302.20 (151.68--481.49) & 201.30 (62.09--596.69) \\
+Median distinct products & 15 (6--29) & 1 (1--2) \\
+Median units per product & 9.89 (4.80--16.80) & 3.00 (2.00--4.50) \\
+Median total units (reference) & 152 (71--297) & 5 (3--9) \\
+Median average selling price & 1.92 (1.41--2.75) & 39.00 (16.36--89.06) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In 08ecomm, only 7.6\% of orders (1,500) contain a single product. The order-level medians are 15 distinct products, 9.89 units per product, 152 total units and a selling price of 1.92 per unit. Figure~\ref{fig:basket-typical} shows that 62.8\% of 08ecomm orders include more than 10 products and 38.0\% average more than 12 units per product---a broad, multi-item wholesale basket.
+
+Global Superstore looks very different: just over half of all orders (50.4\%, or 12,970 orders) contain a single product. The order-level medians are 1 product (interquartile range 1--2), 3.00 units per product, 5 total units and a selling price of 39.00 per unit in the dataset's own monetary units. Most Global Superstore orders stay within 1--3 products and at most 5 units per product, typical of compact retail baskets.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{parts/6/figures/typical_basket_structure.pdf}
+\caption{Distribution of typical basket structure in the two datasets: (a)~distinct products per order and (b)~units per product in an order.}
+\label{fig:basket-typical}
+\end{figure}
+
+\subsubsection{Normal Orders vs. Large Orders}
+
+Next, we compare normal orders (40th--60th sales percentiles) against large orders ($\ge$90th percentile) within each dataset. In 08ecomm, normal orders span 234.60--343.00 (3,956 orders) and large orders start at 915.77 (1,978 orders). In Global Superstore, normal orders span 131.76--308.64 (5,153 orders) and large orders start at 1,282.92 (2,576 orders). Table~\ref{tab:basket-compare} and Figure~\ref{fig:basket-ratios} report the group medians and their ratios.
+
+\begin{table}[H]
+\centering\small
+\caption{Comparison of normal orders (40th--60th percentiles) and large orders ($\ge$90th percentile). Amounts remain in source-data units.}
+\label{tab:basket-compare}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Dataset & Measure & Normal median & Large median & Large / Normal \\
+\midrule
+08ecomm & Order sales & 302.20 & 1,509.51 & 5.00$\times$ \\
+(3,956 normal; 1,978 large) & \textbf{Distinct products} & \textbf{16} & \textbf{47} & \textbf{2.94$\times$} \\
+ & Units per product & 10.36 & 15.82 & 1.53$\times$ \\
+ & Average selling price & 1.81 & 2.22 & 1.22$\times$ \\
+ & \textit{Total units (reference)} & \textit{161.0} & \textit{709.5} & \textit{4.41$\times$} \\
+\midrule
+Global Superstore & Order sales & 201.31 & 1,914.98 & 9.51$\times$ \\
+(5,153 normal; 2,576 large) & Distinct products & 2 & 3 & 1.50$\times$ \\
+ & Units per product & 3.00 & 4.33 & 1.44$\times$ \\
+ & \textbf{Average selling price} & \textbf{38.26} & \textbf{168.36} & \textbf{4.40$\times$} \\
+ & \textit{Total units (reference)} & \textit{5.0} & \textit{13.0} & \textit{2.60$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{parts/6/figures/large_vs_normal_ratios.pdf}
+\caption{Median ratios (large orders divided by normal orders) across the three basket measures. The dashed line marks 1.0$\times$, the darker bar highlights the largest gap in each dataset, and parenthetical labels show the normal-to-large medians.}
+\label{fig:basket-ratios}
+\end{figure}
+
+The contrast between the two datasets is clear:
+\begin{itemize}
+  \item \textbf{08ecomm (large-order sales median is 5.00$\times$ normal):} The largest gap is in \textbf{distinct products}, which rises from 16 to 47 (\textbf{2.94$\times$}). \textbf{Units per product} rises more moderately from 10.36 to 15.82 (\textbf{1.53$\times$}), while \textbf{average selling price} changes little from 1.81 to 2.22 (\textbf{1.22$\times$}). Total units reaches 4.41$\times$ normal (161.0 to 709.5 units), combining nearly three times as many products with roughly half again as many units per product.
+  \item \textbf{Global Superstore (large-order sales median is 9.51$\times$ normal):} The largest gap shifts completely to \textbf{average selling price}, which jumps from 38.26 to 168.36 (\textbf{4.40$\times$}). \textbf{Distinct products} rises only from 2 to 3 (\textbf{1.50$\times$}), \textbf{units per product} from 3.00 to 4.33 (\textbf{1.44$\times$}), and total units from 5.0 to 13.0 (2.60$\times$). Even among the top 10\% largest orders, the typical Global Superstore basket still contains only 3 products.
+\end{itemize}
+
+\subsubsection{Interpretation}
+
+Answering the opening question, large orders stand apart along different dimensions in the two datasets. In 08ecomm, large orders differ most in having \textbf{far more distinct products} (2.94$\times$), along with moderately more units per product (1.53$\times$) and a smaller difference in unit price (1.22$\times$)---consistent with wholesale buyers restocking a wide assortment of low-priced goods at once. In Global Superstore, large orders differ most in having a \textbf{much higher average selling price} (4.40$\times$), with only modest increases in product variety and units per product---matching Section~4's finding that high-priced office and technology items lead sales value. These ratios describe how large orders look compared with ordinary orders in the recorded data rather than proving that adding items or raising prices causes an order to become large.
+
+% ===========================================================================
+% Validation
+% ===========================================================================
+\subsection{Validation}
+\label{subsec:s6-validation}
+
+The script \code{parts/6/section6_analysis.py} verifies totals before and after aggregation for both findings. In Finding~1, the 3,484 eligible 08ecomm groups reconcile to 117,223 compared lines, and Global Superstore's four discount bands reconcile to all 51,290 lines, 12,642,501.91 in sales, and 1,467,457.29 in profit. In Finding~2, order-level totals reconcile exactly to the positive merchandise tables in both 08ecomm (19,773 orders; 5,561,420 units; 10,247,905.133 in sales) and Global Superstore (25,754 orders; 178,312 units; 12,642,501.91 in sales), and the product of the three basket measures matches order sales on every order.

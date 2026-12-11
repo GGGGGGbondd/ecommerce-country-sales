@@ -1,0 +1,79 @@
+% !TeX root = ../../report.tex
+\section{Customer Distribution by Country}
+% 1. Research Question
+\subsection{Research Question}
+E-commerce platforms need to clearly understand the customer distribution of their products in  order to develop global sales strategies. Only by identifying the key markets can we effectively allocate our resources. That is why we conducted this analysis.
+
+Customer counts require both an identifiable customer and a geographic label. Rows missing either are excluded from customer counts and remain available for sales analysis. To prevent repeat purchases from inflating the counts, we count each customer ID once per geographic label.
+
+% 2. Data and Methods
+\subsection{Data and Methods}
+
+\subsubsection{Data Processing and Unique Customer Counts}
+To ensure the accuracy of the results, the approach first converts the text into Boolean values using the built-in label columns(such as \texttt{CustomerIDMissing}) in the cleaned data and filters rows with a missing customer ID or an unspecified geographic label. 
+
+Customer IDs are counted once per geographic label. The share for each label uses the sum of these per-label counts across the dataset. An ID observed under two labels contributes once to each label.
+
+The code relies on \texttt{pandas} for data processing. The core logic of this step involves data cleaning and duplicate removal.
+\lstinputlisting[style=analysispython,caption={Processing and per-label customer counts}]{parts/3/dataProcessing(1).py}
+
+\subsubsection{Chart Visualization}
+
+The charts use \texttt{matplotlib}. The Global Superstore pie chart groups the labels outside the top ten into \emph{Others}, and its cumulative chart shows the top 40 labels using the full dataset denominator.
+
+\begin{lstlisting}[style=analysispython,caption={Global Superstore pie and cumulative share denominators}]
+top_10 = df_cust_country.head(10).copy()
+others_count = df_cust_country['CustomerCount'].iloc[10:].sum()
+top_10_others = top_10.copy()
+top_10_others.loc['Others']=['Others',others_count]
+df_pareto = df_cust_country.head(40).copy()
+df_pareto["Cumulative_Percentage"] = (
+    df_pareto["CustomerCount"].cumsum()
+    / df_cust_country["CustomerCount"].sum()
+    * 100
+)
+\end{lstlisting}
+
+This core code was encapsulated as a standardized data stream and applied separately to two independent e-commerce datasets.
+
+% 3. Results and Interpretation
+\subsection{Results and Interpretation}
+\subsubsection{Visualization Results}
+The two datasets used in this project are independent and have different distribution characteristics. The displays are as follows:
+\par\noindent\begin{minipage}{\linewidth}
+\subsubsection{Customer Distribution in 08ecomm}
+
+Please note that 08ecomm retains 36 geographic labels in Section~2 compared with 38 labels in Section~3. This difference arises because the customer distribution analysis retains the original labels (such as \texttt{EIRE}, \texttt{USA}, and \texttt{RSA}) while excluding \texttt{Unspecified} and \texttt{Hong Kong}, where all sales lines lack a customer ID.
+
+Figure~\ref{fig:Data1} shows that the United Kingdom accounts for 3,920 of the 4,342 customer--label counts (90.3\%). It alone takes the cumulative share above 80\%. Germany and France follow with 94 and 87 customers respectively, and the remaining labels have smaller counts.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth]{parts/3/figures/BarChart_1.png}
+\par
+\includegraphics[width=.44\linewidth]{parts/3/figures/PieChart_1.png}
+\par
+\includegraphics[width=1\linewidth]{parts/3/figures/ParetoChart_1.png}
+\caption{Customer distribution by geographic label in 08ecomm.}
+\label{fig:Data1}
+\end{figure}
+\end{minipage}\par
+
+\par\noindent\begin{minipage}{\linewidth}
+\subsubsection{Customer Distribution in Global Superstore}
+
+The United States, France and Mexico have the three highest counts, with 793, 679 and 670 customers respectively. Figure~\ref{fig:Data2} shows the 30 leading labels in the bar chart and the 40 leading labels in the cumulative chart so the names remain legible. The first 40 labels together account for 81.0\% of all per-label customer counts. The pie chart retains the remaining labels as a single \emph{Others} category.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth]{parts/3/figures/BarChart_2.png}
+\par
+\includegraphics[width=.42\linewidth]{parts/3/figures/PieChart_2.png}
+\par
+\includegraphics[width=1\linewidth]{parts/3/figures/ParetoChart_2.png}
+\caption{Customer distribution by geographic label in Global Superstore. The cumulative chart uses all labels in the denominator.}
+\label{fig:Data2}
+\end{figure}
+
+It is worth noting that the sum of per-country unique customers across these 147 countries and regions is 15,705, which is significantly higher than the total number of unique customers in the entire dataset (1,590). This discrepancy occurs because, in this synthetic dataset, CustomerIDs appear across multiple countries and regions. Consequently, the same customer ID is counted in multiple country groups, resulting in a higher aggregate total.
+\end{minipage}\par

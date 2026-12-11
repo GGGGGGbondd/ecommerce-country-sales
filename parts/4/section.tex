@@ -1,0 +1,199 @@
+% !TeX root = ../../report.tex
+\section{Best-Selling Products}
+
+\subsection{Problem Analysis}
+
+This section uses positive merchandise sales from \path{08ecomm_cleaned.csv} and \path{Global_Superstore_cleaned.csv}. The \path{IsServiceOrAdjustment} flag excludes service and adjustment records. These sales totals are shown before deducting returns or cancellations. The 08ecomm data cover 1 December 2010 to 9 December 2011 and include 522,571 sales lines. The Global Superstore data cover 1 January 2011 to 31 December 2014 and include 51,290 sales lines.
+
+Monetary notation follows Section~\ref{sec:prep-monetary-notation}. Comparisons between the two datasets focus on rankings and percentages.
+
+We compare the top ten products by units sold and by sales amount, then look at how much of total sales comes from the highest-ranked products. We also use prices and units per order to describe selected products in the rankings.
+
+\subsection{Data and Methods}
+
+Both datasets use the same product aggregation and ranking procedure. The excerpts show the ranking and concentration calculations using pandas (\code{pd}) and NumPy (\code{np}). From the project root, run \verb|python parts/4/code/product_analysis.py| to reproduce the results.
+
+\subsubsection{Ranking by Units Sold and Sales Amount}
+
+We standardize case and spacing in the product description, then group sales by stock code and description. Each measure is ranked in descending order. Stock code and description break ties, and we use those same fields to find products on both lists.
+
+\begin{lstlisting}[caption={Ranking by units sold and sales amount}]
+PRODUCT_KEY = ["StockCode", "Description"]
+MEASURES = ["Quantity", "Sales"]
+totals = sales.groupby(PRODUCT_KEY)[MEASURES].sum().reset_index()
+rankings = {}
+for measure in MEASURES:
+    rankings[measure] = totals.sort_values(
+        [measure] + PRODUCT_KEY, ascending=[False, True, True]
+    ).head(10)
+quantity_keys = rankings["Quantity"].set_index(PRODUCT_KEY).index
+sales_keys = rankings["Sales"].set_index(PRODUCT_KEY).index
+shared_keys = quantity_keys.intersection(sales_keys)
+\end{lstlisting}
+
+\begin{methodvariables}
+\code{sales} & Filtered merchandise sales lines. \\
+\code{PRODUCT_KEY} & The stock code and normalized description that identify a product. \\
+\code{totals} & One row per product with total units (\code{Quantity}) and sales amount (\code{Sales}). \\
+\code{rankings} & The two top-ten tables, indexed by the ranking measure. \\
+\code{shared_keys} & Product keys found in both lists. \\
+\end{methodvariables}
+
+
+\subsubsection{Measuring Sales Concentration}
+
+We sort all products by sales amount. For the first $k$ of $N$ products, where $s_i$ is the sales amount of product $i$, the share of products and their cumulative share of sales are
+\[
+x_k = \frac{k}{N},
+\qquad
+y_k = \frac{\sum_{i=1}^{k}s_i}{\sum_{i=1}^{N}s_i}.
+\]
+Both shares use totals from the corresponding dataset. We round up the number of products needed for the top 10\% and 20\%. To find the product share at 80\%, we take the first cumulative sales share at or above 80\%.
+
+\begin{lstlisting}[caption={Measuring sales concentration}]
+from math import ceil
+
+sorted_sales = totals["Sales"].sort_values(ascending=False).to_numpy()
+product_count = len(sorted_sales)
+cumulative_sales = np.add.accumulate(sorted_sales)
+cumulative_share = cumulative_sales / cumulative_sales[-1]
+product_counts = np.arange(product_count + 1)
+curve = pd.DataFrame({
+    "ProductCount": product_counts,
+    "ProductShare": product_counts / product_count,
+    "SalesShare": np.concatenate(([0.0], cumulative_share)),
+})
+top10 = curve.iloc[ceil(product_count * 0.10)]
+top20 = curve.iloc[ceil(product_count * 0.20)]
+at80 = curve.loc[curve["SalesShare"] >= 0.80].iloc[0]
+\end{lstlisting}
+
+\begin{methodvariables}
+\code{product_count} & Total number of products in the dataset. \\
+\code{ProductCount} & Number of products included at a point on the curve. \\
+\code{ProductShare} & Included products divided by the total product count. \\
+\code{SalesShare} & Cumulative sales of the included products divided by total product sales. \\
+\code{top10}, \code{top20}, \code{at80} & Rows for the top 10\%, top 20\%, and first point reaching 80\% of sales. \\
+\end{methodvariables}
+
+
+\subsubsection{Defining Price Bands}
+
+We set price cutoffs using all products in each dataset, then apply them to the products on either top-ten list. Each band describes a product's price relative to the other products in that dataset.
+
+\begin{methodvariables}
+\code{SalesPerUnit} & Product sales amount divided by total units sold. \\
+\code{lower}, \code{upper} & The 33$\frac{1}{3}$ and 66$\frac{2}{3}$ percentiles of \code{SalesPerUnit} across all products in the dataset. \\
+\code{PriceBand} & Low at or below \code{lower}, middle above \code{lower} through \code{upper}, and high above \code{upper}. \\
+\end{methodvariables}
+
+\subsubsection{Calculating Units per Order}
+
+We first sum units across lines for each product in each order. An invoice number identifies an 08ecomm order. Global Superstore uses the order number, market, customer, date, and country together.
+
+\begin{methodvariables}
+\code{order_key} & Field or combination of fields that identifies an order. \\
+\code{Orders} & Number of orders containing the product. \\
+\code{MeanUnitsPerOrder} & Product units divided by the number of orders containing the product. \\
+\code{MedianUnitsPerOrder} & Median quantity among orders containing the product. \\
+\end{methodvariables}
+
+
+\subsection{Results and Interpretation}
+\subsubsection{Top Ten by Units Sold and Sales Amount}
+
+The two top-ten lists share six products in 08ecomm and zero in Global Superstore. Figures~\ref{fig:ecomm-rank} and~\ref{fig:superstore-rank} show the rankings for each dataset.
+
+\begingroup
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.84\linewidth]{parts/4/figures/ecomm/top10_by_quantity.png}\par
+\medskip
+\includegraphics[width=0.84\linewidth]{parts/4/figures/ecomm/top10_by_sales.png}
+\caption{08ecomm top ten by units sold (top) and sales amount in pounds (bottom). Dark bars and stars mark products on both lists.}
+\label{fig:ecomm-rank}
+\end{figure}
+\endgroup
+
+All 80,995 units of the quantity leader, Paper Craft, Little Birdie, came from invoice 581483. The raw data show a cancellation for the same product, unit price, and quantity 12 minutes later. The positive-sales ranking includes the purchase. Excluding that one purchase moves Medium Ceramic Top Storage Jar to first place and reduces the overlap from six products to five.
+
+Regency Cakestand 3 Tier still leads by sales amount at \pounds174,156.54. It sold 13,851 units at about \pounds12.57 per unit.
+
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.94\linewidth]{parts/4/figures/superstore/top10_by_quantity.png}\par
+\medskip
+\includegraphics[width=0.94\linewidth]{parts/4/figures/superstore/top10_by_sales.png}
+\caption{Global Superstore top ten by units sold (top) and sales amount in dollars (bottom)}
+\label{fig:superstore-rank}
+\end{figure}
+
+Binney \& Smith Sketch Pad, Blue leads Global Superstore by quantity, with 97 units sold. The Canon Imageclass 2200 Advanced Copier sold 20 units across five orders. At about \$3,079.99 per unit, it led by sales amount at \$61,599.82.
+
+
+\subsubsection{Concentration of Sales Across Products}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.80\linewidth]{parts/4/figures/sales_concentration.png}
+\caption{Concentration of product sales in the two datasets}
+\label{fig:concentration}
+\end{figure}
+
+Figure~\ref{fig:concentration} shows the cumulative sales share as products are added from highest to lowest sales amount.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Sales shares of the top 10\% and 20\% of products and the product share needed to reach 80\% of sales}
+\begin{tabular}{lrrr}
+\toprule
+Dataset & Sales share, top 10\% & Sales share, top 20\% & Product share at 80\% \\
+\midrule
+08ecomm & 62.5\% & 79.3\% & 20.7\% \\
+Global Superstore & 50.4\% & 69.7\% & 29.0\% \\
+\bottomrule
+\end{tabular}
+\label{tab:concentration}
+\end{table}
+
+The top 20\% of products account for 79.3\% of sales in 08ecomm and 69.7\% in Global Superstore. Sales are therefore more concentrated among the highest-ranked products in 08ecomm over the periods covered by these datasets.
+
+
+\subsubsection{Price Bands and Units per Order}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=.86\linewidth,height=.285\textheight,keepaspectratio]{parts/4/figures/ecomm/price_volume_bubble.png}\par
+\medskip
+\includegraphics[width=.86\linewidth,height=.285\textheight,keepaspectratio]{parts/4/figures/superstore/price_volume_bubble.png}
+\caption{Price and sales volume in 08ecomm (top) and Global Superstore (bottom)}
+\label{fig:price}
+\end{figure}
+
+Figure~\ref{fig:price} uses a log scale for unit price. Bubble areas show sales amounts within each panel. Dashed lines mark price cutoffs.
+
+In 08ecomm, four of the top ten products by sales amount are in the dataset's high-price band, compared with zero of the top ten by quantity. In Global Superstore, the corresponding counts are ten and two. In both datasets, high-price products are more common in the sales ranking than in the quantity ranking.
+
+
+\begin{table}[H]
+\centering\small
+\caption{Units per order for selected ranked products}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xrrr@{}}
+\toprule
+Dataset & Product & Orders & Mean units & Median units \\
+\midrule
+08ecomm & World War 2 Gliders Asstd Designs & 535 & 102.71 & 48 \\
+08ecomm & Regency Cakestand 3 Tier & 1,988 & 6.97 & 2 \\
+Global Superstore & Binney \& Smith Sketch Pad, Blue & 22 & 4.41 & 4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The median order quantity was 48 for the 08ecomm gliders and two for the cake stand. For the Global Superstore quantity leader, the sketch pad, it was four. The gliders' mean of 102.71 units was more than twice its median, so the choice of statistic matters when describing a typical order for that product.
+
+\subsubsection{Validation}
+
+\textbf{Verification.}
+The analysis compares the total units and sales amounts before and after grouping by product. In 08ecomm, 522,571 line items aggregate to 4,143 products and 5,561,420 units sold. In Global Superstore, 51,290 line items aggregate to 10,768 products and 178,312 units sold. Unit totals match exactly, and sales amounts agree within floating-point rounding. At the first point reaching 80\%, the cumulative share for one fewer product is below 80\%. For ranked products in both datasets, the unit totals also match before and after grouping the line items by product and order.

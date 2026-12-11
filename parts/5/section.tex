@@ -1,0 +1,368 @@
+% !TeX root = ../../report.tex
+\section{Daily, Weekly, and Monthly Sales}
+
+% ---------------------------------------------------------------------------
+\subsection{08ecomm}
+
+\subsubsection{Research Question}
+
+The task asks how sales develop at three time scales --- per day, per week and
+per month --- and what produces that shape. The cleaned table holds 524,877
+sale lines, 19,959 invoices and \pounds10,631,048.74, covering 1 December 2010
+to 9 December 2011. That is thirteen months: thirteen observations at the
+monthly grain, enough to see one seasonal cycle but not enough to average
+several cycles together.
+
+\textbf{The calendar is not continuous.} There are 374 calendar days between
+the first and the last invoice, but only 305 of them contain a transaction. No transactions are recorded on Saturdays or from 24 December to 3 January,
+and there are gaps around some UK bank holidays. Treating the 69 days without
+recorded transactions as zero would produce a regular Saturday drop and a long
+New Year trough in the daily series.
+
+\textbf{The export is truncated at both ends.} The first week contains four
+trading days instead of six, and the final month contains eight instead of the
+usual twenty-six. A chart of raw monthly totals would therefore make December
+2011 look like a weak month when it is only a short one.
+
+\textbf{Daily sales are strongly right-skewed.} The mean day is \pounds34,856
+but the median day is \pounds29,271, and the largest single invoice in the file
+is \pounds168,470, the 80,995-unit Paper Craft, Little Birdie order of
+9 December. That order was cancelled in full twelve minutes later
+(Invoice~581483; Section~4.3.1), but the cleaned table keeps the sale and drops
+the cancellation. One wholesale order can therefore dominate a day's total even
+when it does not survive as revenue, so the highest point of the daily series is
+a fact about one invoice as much as about demand.
+
+\textbf{Finally, the retailer is UK-based but its customers are not.} Across all retained sales lines, 84.57\% of recorded sales comes from the
+United Kingdom and 15.43\% from the other geographic labels, including the
+special labels. This is the same overall sales scope as Section~3. The time
+series therefore mainly reflects UK sales in the 08ecomm dataset.
+
+The question behind the chart is therefore threefold: what is the underlying
+trend, how much of the variation is the opening calendar, and how much is a
+handful of large orders.
+
+% ---------------------------------------------------------------------------
+\subsubsection{Data and Methods}
+
+The analysis follows six steps.
+
+\begin{enumerate}
+  \item \textbf{Normalise the timestamp.} \texttt{InvoiceDate} carries a time
+        of day (08:26, 12:50 \ldots). It is truncated to a date so that all
+        lines of one day aggregate together.
+  \item \textbf{Audit the calendar before plotting.} Count trading days
+        against calendar days, identify days and longer intervals without recorded sales. This step determines how the charts must be drawn.
+  \item \textbf{Aggregate at the three grains.} Each grain keeps sales, the
+        number of distinct invoice identifiers and the number of days with sales in the
+        period.
+  \item \textbf{Smooth the daily series over days with recorded sales.} A 7-day centred
+        rolling mean is computed on a reindexed calendar;
+        \texttt{rolling().mean()} skips missing days, so the average uses only days with recorded sales. The smoothed column is kept in the daily table rather than
+        drawn, so that Figure~\ref{fig:time-A-1} shows the values actually recorded.
+  \item \textbf{Flag incomplete periods and add a per-day rate.} Weeks with fewer days with recorded sales than the busiest week
+        (six in 08ecomm, seven in Global Superstore) and months cut by the
+        dataset boundary are marked \texttt{incomplete}. Sales per day
+        with sales helps compare months of different observed lengths.
+  \item \textbf{Encode the flags visually.} Weeks with fewer observed sales days are
+        hatched and carry their open-day count; incomplete months are drawn in
+        grey; days without a transaction are ticked under the daily axis; the
+        mean and the peak are drawn in red, and the peak is annotated with its
+        value.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\subsubsection{Key Code}
+
+Listing~\ref{lst:time-load} audits the calendar. Listing~\ref{lst:time-aggregate}
+builds the daily, weekly and monthly tables, and Listing~\ref{lst:time-rolling}
+adds the moving average and the incomplete-period flags.
+
+\lstinputlisting[style=analysispython,caption={Load, normalise and audit the calendar},label={lst:time-load}]{parts/5/code_excerpts/listing1.txt}
+
+\lstinputlisting[style=analysispython,caption={Aggregate sales per day, week and month},label={lst:time-aggregate}]{parts/5/code_excerpts/listing2.txt}
+
+\lstinputlisting[style=analysispython,caption={Moving average and incomplete periods},label={lst:time-rolling}]{parts/5/code_excerpts/listing3.txt}
+
+% ---------------------------------------------------------------------------
+\subsubsection{Results}
+
+Table~\ref{tab:time-a-monthly} accounts for unequal month lengths. The monthly totals in Figure~\ref{fig:time-A-3} reflect both sales rates and the number of trading days: February holds 24 trading days,
+November 26 and December 2011 only 8, because the export stops on 9 December.
+The table records the trading days of every month and adds sales per trading
+day, which helps compare an eight-day month with a 26-day one. February
+2011 has the lowest monthly total. The partial December 2011 has the highest
+sales per trading day, \pounds79,724, but that lead rests on one order: without
+the \pounds168,470 invoice of 9 December, cancelled twelve minutes later
+(Section~4.3.1), the rate is \pounds58,665, only 1.4\% above November.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrrr}
+    \toprule
+    Month & Sales (\pounds) & Orders & Trading days & Sales per trading day (\pounds) \\
+    \midrule
+    2010-12 &   821,453 & 1,559 & 20 & 41,073 \\
+    2011-01 &   689,812 & 1,086 & 24 & 28,742 \\
+    2011-02 &   522,546 & 1,100 & 24 & 21,773 \\
+    2011-03 &   716,215 & 1,454 & 27 & 26,526 \\
+    2011-04 &   536,968 & 1,246 & 21 & 25,570 \\
+    2011-05 &   769,297 & 1,681 & 25 & 30,772 \\
+    2011-06 &   760,547 & 1,533 & 26 & 29,252 \\
+    2011-07 &   718,076 & 1,475 & 26 & 27,618 \\
+    2011-08 &   746,779 & 1,360 & 26 & 28,722 \\
+    2011-09 & 1,056,435 & 1,837 & 26 & 40,632 \\
+    2011-10 & 1,151,264 & 2,040 & 26 & 44,279 \\
+    2011-11 & 1,503,867 & 2,769 & 26 & 57,841 \\
+    2011-12 &   637,790 &   819 &  8 & 79,724 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Monthly sales, December 2010 to December 2011.}
+  \label{tab:time-a-monthly}
+\end{table}
+
+Figures~\ref{fig:time-A-1}--\ref{fig:time-A-3} show daily, weekly and monthly sales.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth,height=.40\textheight,keepaspectratio]{parts/5/figures/A_daily_sales.png}
+  \caption{Daily sales; ticks under the axis mark days with no recorded sales, and the peak day is annotated.}
+  \label{fig:time-A-1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth,height=.40\textheight,keepaspectratio]{parts/5/figures/A_weekly_sales.png}
+  \caption{Weekly sales, Monday-start weeks; hatched bars are weeks with
+           sales on fewer than six days. Labels above those bars give the count
+           of days with sales.}
+  \label{fig:time-A-2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth,height=.40\textheight,keepaspectratio]{parts/5/figures/A_monthly_sales.png}
+  \caption{Monthly sales for all thirteen months; the grey bar is the
+           truncated December 2011.}
+  \label{fig:time-A-3}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\subsubsection{Figure Interpretation}
+
+\textbf{Figure~\ref{fig:time-A-1} --- sales per day.} The horizontal axis is the
+date from December 2010 to December 2011; the vertical axis is sales for that
+day, and the line is the raw daily series. The red dot marks the highest day,
+9 December 2011, at \pounds200,901. The sawtooth is the weekday cycle --- high
+Monday to Friday, low Sunday, nothing on Saturday, so the line steps down every
+weekend. The ticks under the axis mark every day without a transaction: the
+regular ones are Saturdays, and the solid block marks the gap from
+24 December to 3 January. Read as an envelope rather than point by point, the series stays
+between \pounds20k and \pounds45k from January to August and rises from
+September, reaching \pounds50k--\pounds70k in November and early December. The straight segment across New Year joins the recorded values on
+23 December and 4 January. There are no intervening observations. The peak day contained one invoice of
+\pounds168,470 (84\% of the day), the Paper Craft, Little Birdie order cancelled
+twelve minutes later (Section~4.3.1); without it the day totals \pounds32,431,
+below the mean over the observation period.
+
+\textbf{Figure~\ref{fig:time-A-2} --- sales per week.} Each bar is one
+Monday-to-Sunday week, and the dashed red line is the mean of the 53 observed
+weeks (\pounds200,586). The hatched bars show weeks with fewer than six days
+with recorded sales, including both boundary weeks and several holiday weeks.
+Of the 35 weeks starting from January through August, 30 fell below the
+full-period mean. Of the 14 weeks starting from September onwards, 13 exceeded it. The tallest bar, 5 December 2011 at \pounds503,768, covers five days
+and contains the same cancelled invoice, so the strongest complete week is 14
+November at \pounds387,065.
+
+\textbf{Figure~\ref{fig:time-A-3} --- sales per month.} Thirteen bars from December
+2010 to December 2011, with the value printed above each. The first bar is real
+data: December 2010 is a complete month and contributes 7.7\% of sales over the observation period. The last bar is grey because the export stops on 9 December and only
+eight trading days are covered. February 2011 is the trough (\pounds522,546) and
+November the peak (\pounds1,503,867, 14.1\% of sales over the observation period). December 2011's total
+(\pounds637,790) covers just eight days with sales, and it also includes the
+\pounds168,470 order cancelled twelve minutes later, so the underlying month is
+weaker than the bar suggests. Its average of \pounds79,724 per day with sales is
+the highest in the sample, but without the cancelled invoice it falls to
+\pounds58,665, only 1.4\% above November's \pounds57,841.
+
+% ===========================================================================
+\subsection{Global Superstore}
+
+\subsubsection{Research Question}
+
+The second dataset is structurally different: 51,290 sales lines, 25,035 distinct invoice identifiers (raw \texttt{Order ID} values, before splitting reused keys into the 25,754 orders of Sections~4 and~6)
+and \$12,642,501.91 over four complete calendar years, 2011 to 2014. The same
+three time scales are required, but a different problem appears.
+
+\textbf{Sales rose from 2011 to 2014.} Sales rise from \$2.26M in 2011 to
+\$4.30M in 2014 --- a factor of 1.9 --- and the daily average rises from
+\$6,437 to \$11,911. All 12 months of 2014 have higher sales than their 2011 counterparts.
+Section~\ref{sec:time-seasonality} uses a within-year sales index and an STL
+decomposition to examine seasonal patterns alongside that growth.
+
+\textbf{The calendar is sparse at the weekend.} The 1,461 calendar days
+contain 1,430 days with sales, and all 31 missing days are Sundays. Friday
+carries 18.4\% of sales, Saturday 9.3\% and Sunday 1.8\%, so the daily series
+has a strong weekly cycle of a different shape from 08ecomm.
+
+\textbf{Periods are unequal in length.} A week can contain seven days with recorded sales,
+and a month can hold 28 to 31; comparing raw totals across periods again
+confounds calendar length with demand.
+
+% ---------------------------------------------------------------------------
+\subsubsection{Data and Methods}
+
+The same three groupbys are used, with three adaptations for a four-year
+series.
+
+\begin{enumerate}
+  \item Daily series computed on the calendar with days without sales left
+        empty rather than set to zero, exactly as for 08ecomm.
+  \item Weekly series on Monday-start weeks, with weeks containing fewer than seven days with recorded sales flagged
+        as incomplete.
+  \item Monthly series plus a 12-month centred rolling mean. The rolling mean
+        shows the growth trend and the bars show the months around it; without
+        the trend line, 48 bars of a growing business read as noise.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\subsubsection{Key Code}
+
+The aggregation and rolling calculations in Listings~\ref{lst:time-aggregate}
+and~\ref{lst:time-rolling} also apply to Global Superstore. The one new line is the 12-month centred mean drawn over
+the monthly bars:
+
+\begin{lstlisting}[style=analysispython]
+monthly["trend12"] = monthly["revenue"].rolling(12, center=True,
+                                                min_periods=6).mean()
+\end{lstlisting}
+% ---------------------------------------------------------------------------
+\subsubsection{Results}
+
+Figures~\ref{fig:time-B-1}--\ref{fig:time-B-3} show the same three time scales, and the growth
+described at the start of this section appears in all three: the daily series
+rises, the weekly bars step up year after year, and the 12-month mean in
+Figure~\ref{fig:time-B-3} rises from about \$136k in January 2011 to about
+\$421k in November 2014. The series uses shorter windows near the endpoints,
+with a minimum of six monthly observations.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth,height=.40\textheight,keepaspectratio]{parts/5/figures/B_daily_sales.png}
+  \caption{Daily sales, 2011 to 2014; ticks under the axis mark the 31 Sundays without sales.}
+  \label{fig:time-B-1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth,height=.40\textheight,keepaspectratio]{parts/5/figures/B_weekly_sales.png}
+  \caption{Weekly sales across 210 Monday-start weeks; grey bars indicate weeks with
+           one day without recorded sales, darker hatched bars are cut by the data
+           boundary.}
+  \label{fig:time-B-2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.96\linewidth,height=.40\textheight,keepaspectratio]{parts/5/figures/B_monthly_sales.png}
+  \caption{Monthly sales with a 12-month centred mean.}
+  \label{fig:time-B-3}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\subsubsection{Figure Interpretation}
+
+\textbf{Figure~\ref{fig:time-B-1} --- sales per day.} Daily sales from January
+2011 to December 2014. The peak is annotated: 18 November 2014, \$39,536, ten
+days before Black Friday and inside the November build-up. The series rises overall. Higher sales in November and December and
+lower sales in January and February recur across the four years. The 31 ticks under the axis are
+Sundays with no sales at all; they are the days behind the missing-day count in
+Figure~\ref{fig:time-B-2}.
+
+\textbf{Figure~\ref{fig:time-B-2} --- sales per week.} 210 Monday-start weeks. This includes the two-day period in the week starting
+27 December 2010 and the 209 weeks beginning from 2011 through 2014. The dashed line is the weekly mean of \$60,202. Thirty-one interior weeks have no recorded sales on Sunday
+and are drawn in grey. Across the full sample, Sunday accounts for 1.8\%
+of sales. Two weeks
+are cut by the export itself: the 2-day stub at the start and the 3-day week at
+the end, drawn in grey and hatched. The highest week is 17 November 2014 at
+\$162,918, in the run-up to Black Friday.
+
+\textbf{Figure~\ref{fig:time-B-3} --- sales per month.} 48 bars with a 12-month
+centred mean in red. November and December are above the smoothed level
+in all four years, and February is below it in all four years. No bar is grey
+because every month of the four years is complete.
+
+% ===========================================================================
+
+\subsection{Seasonality in More Depth}
+\label{sec:time-seasonality}
+
+08ecomm covers one complete Christmas period and part of a second.
+Global Superstore has 48 complete months, so the seasonal comparison uses
+Global Superstore alone.
+
+\subsubsection{Method}
+
+The month-of-year index divides each month's sales by the mean monthly
+sales in the same calendar year and multiplies by 100. This controls for
+differences in annual sales levels. The index uses monthly totals, so
+month length can still affect it. We summarize each calendar month's four
+index values by their mean, minimum and maximum.
+
+Seasonal-trend decomposition using LOESS (STL) separates monthly sales
+into a trend, a seasonal component and a remainder using a 12-month
+period. The seasonal strength is
+$\max\{0,1-\operatorname{Var}(R)/\operatorname{Var}(S+R)\}$, where $S$
+is the seasonal component and $R$ the remainder~\cite{hyndman-stl-features}.
+The code also reports the peak-to-trough range of the seasonal component.
+
+\begin{lstlisting}[style=analysispython,caption={Measuring seasonality in Global Superstore}]
+from statsmodels.tsa.seasonal import STL
+
+series = monthly.set_index("MonthStart")["revenue"]
+stl = STL(series, period=12).fit()
+strength = max(0.0, 1 - stl.resid.var() / (stl.seasonal + stl.resid).var())
+seasonal_range = stl.seasonal.max() - stl.seasonal.min()
+\end{lstlisting}
+
+\subsubsection{Results and Interpretation}
+
+February and July have mean indices of 51.0 and 69.9. Their indices stay
+below 100 in all four years. November and December have the highest means
+at 147.6 and 153.1, respectively, followed by September at 137.7.
+Table~\ref{tab:time-b-seasonality} and Figure~\ref{fig:time-B-4} show
+the pattern across years.
+
+\begin{table}[!htbp]
+  \centering\small
+  \setlength{\tabcolsep}{3pt}
+  \caption{Global Superstore seasonal indices, 2011--2014. Each month's sales are expressed as a percentage of the average month of its own year. The rows summarize the four yearly values.}
+  \label{tab:time-b-seasonality}
+  \begin{tabular}{@{}l*{12}{r}@{}}
+    \toprule
+    Month & Jan & Feb & Mar & Apr & May & Jun & Jul & Aug & Sep & Oct & Nov & Dec \\
+    \midrule
+    Mean    & 62.7 & 51.0 & 73.5 & 66.2 & 85.9 & 120.2 & 69.9 & 122.1 & 137.7 & 110.1 & 147.6 & 153.1 \\
+    Minimum & 52.5 & 45.0 & 70.0 & 62.1 & 77.9 & 112.1 & 61.3 & 110.2 & 129.7 & 103.4 & 131.8 & 140.4 \\
+    Maximum & 70.2 & 58.9 & 77.4 & 72.2 & 93.4 & 139.7 & 81.0 & 135.9 & 154.1 & 118.0 & 158.5 & 177.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=.86\linewidth,height=.37\textheight,keepaspectratio]{parts/5/figures/B_seasonality.png}
+  \caption{Global Superstore month-of-year sales index. The dashed line is the mean across the four calendar years.}
+  \label{fig:time-B-4}
+\end{figure}
+
+The fitted STL seasonal strength is 0.959, with a peak-to-trough range of
+about \$263,313. This indicates that the seasonal component accounts for
+most of the variation around the fitted trend. The three product categories
+also show the July dip. Their mean July indices range from 64.2 to 74.4
+and their November and December indices range from 145.7 to 160.1.
+
+For each calendar year, we also compare the Monday--Sunday week containing
+Black Friday with the mean of all Monday--Sunday weeks fully inside that
+year. The ratios are 1.38, 1.27, 1.61 and 1.65 for 2011--2014, respectively.
+The two later years have higher ratios than either of the first two.

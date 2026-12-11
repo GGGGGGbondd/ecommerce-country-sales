@@ -1,0 +1,14 @@
+import pandas as pd
+
+df = pd.read_csv("data/cleaned/08ecomm_cleaned.csv",
+                 encoding="utf-8-sig", parse_dates=["InvoiceDate"])
+
+# The timestamp carries a time of day (08:26, 12:50 ...); truncate it so that
+# every line of one day lands in the same group.
+df["Date"] = df["InvoiceDate"].dt.normalize()
+df["Sales"] = pd.to_numeric(df["Sales"], errors="coerce").fillna(0)
+
+# Calendar audit: 374 calendar days, 305 with recorded transactions.
+calendar = pd.date_range(df["Date"].min(), df["Date"].max(), freq="D")
+no_sales = calendar.difference(pd.DatetimeIndex(df["Date"].unique()))
+print(len(calendar), df["Date"].nunique(), len(no_sales))      # 374 305 69

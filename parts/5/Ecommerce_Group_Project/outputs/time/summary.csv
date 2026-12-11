@@ -1,0 +1,3 @@
+dataset,rows,total_sales,orders,first_day,last_day,trading_days,daily_mean,best_day,best_day_sales,best_month,best_month_sales
+A,524877,10631048.74,19959,2010-12-01,2011-12-09,305,34855.9,2011-12-09,200900.98,2011-11,1503866.78
+B,51290,12642501.91,25035,2011-01-01,2014-12-31,1430,8840.91,2014-11-18,39536.13,2014-11,555279.03

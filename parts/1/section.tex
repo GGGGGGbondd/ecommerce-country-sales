@@ -1,0 +1,265 @@
+% !TeX root = ../../report.tex
+\section{Data Preparation and Cleaning}
+\label{sec:data-preparation}
+
+\subsection{Data Sources and Initial Checks}
+
+Both datasets record individual transaction lines. A single invoice
+or order can span several rows. The first dataset, 08ecomm (Dataset~A),
+is the course-provided \path{08ecomm.csv}. It contains 541,909 invoice
+lines dated from 1 December 2010 to 9 December 2011.
+
+The second dataset, Global Superstore (Dataset~B), is Tableau's official
+Global Superstore training workbook~\cite{tableau-global-superstore},
+stored as \path{Global Superstore.xls}. Its \code{Orders} sheet contains 51,290 order lines
+dated from 1 January 2011 to 31 December 2014. The \code{Returns}
+sheet contains return registrations, and the \code{People} sheet
+lists staff assignments by region.
+
+Before cleaning, we checked the structure of both files and profiled
+missing values by column. In 08ecomm, 135,080 source rows had
+a missing customer ID and 1,454 had a missing product description.
+The profile counted empty fields and fields containing only
+whitespace as missing.
+
+We assigned \code{SourceRow} before filtering so that exported records
+could be traced back to the input. It records the CSV record number
+for 08ecomm and the Excel worksheet row number for
+Global Superstore.
+
+\subsection{Cleaning Rules and Decisions}
+
+\subsubsection{08ecomm}
+
+Text normalization removed surrounding whitespace and converted
+empty strings to missing values. Exact duplicates were identified
+across all eight normalized fields. The first occurrence was
+retained, and subsequent copies were archived with their source
+row numbers.
+
+\begin{lstlisting}[caption={Normalizing fields and identifying duplicates},
+                   aboveskip=3pt, belowskip=3pt]
+normalized = raw.copy()
+whitespace_cells = 0
+for column in COLUMNS:
+    stripped = normalized[column].str.strip()
+    whitespace_cells += int(normalized[column].ne(stripped).to_numpy().sum())
+    normalized[column] = stripped.mask(stripped.eq(""), pd.NA)
+
+duplicate_mask = normalized.duplicated(subset=COLUMNS, keep="first")
+\end{lstlisting}
+
+After deduplication, invoice dates were parsed using
+\texttt{\%m/\%d/\%Y \%H:\%M}, so 12/1/2010 means 1 December 2010.
+Each excluded line was assigned the first applicable reason in rule
+order. Missing invoice numbers, stock codes or countries and dates
+that could not be parsed led to exclusion. Quantities had to parse
+as finite, nonzero integers, and unit prices as finite, positive
+numbers. Nonmissing customer IDs had to contain digits only.
+Invoice numbers had to contain six digits, optionally preceded by
+\code{C} or \code{c}. Lines with missing customer IDs or descriptions
+were retained if they passed the other rules.
+
+A negative quantity required the cancellation prefix, and a positive
+quantity with that prefix led to exclusion. After these checks, positive quantities
+identified sales, and negative quantities identified returns or
+cancellations. For each retained line, \code{Sales} is the product of
+quantity and unit price, rounded to four decimal places using decimal
+arithmetic. Halfway values round toward the nearest even last digit.
+Four flags
+record missing customer IDs, missing descriptions, the country label
+\code{Unspecified} regardless of case, and membership in the
+predefined set of service or adjustment stock codes.
+
+\par\noindent
+\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Calculating signed sales, adding flags and separating transactions},
+                   aboveskip=3pt, belowskip=3pt]
+from decimal import Decimal, ROUND_HALF_EVEN
+
+def add_analysis_columns(frame):
+    frame = frame.copy()
+    # Round the decimal product, including exact halfway cases.
+    sales = []
+    for quantity, unit_price in zip(frame["Quantity"], frame["UnitPrice"]):
+        amount = Decimal(int(quantity)) * Decimal(str(unit_price))
+        rounded = amount.quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN)
+        sales.append(float(rounded))
+    frame["Sales"] = sales
+    frame["CustomerIDMissing"] = frame["CustomerID"].isna()
+    frame["DescriptionMissing"] = frame["Description"].isna()
+    frame["CountryUnspecified"] = (
+        frame["Country"].str.casefold().eq("unspecified")
+    )
+    frame["IsServiceOrAdjustment"] = (
+        frame["StockCode"].str.upper().isin(SERVICE_CODES)
+    )
+    return frame
+
+# valid contains the lines that passed the exclusion rules.
+valid = add_analysis_columns(valid)
+valid["TransactionType"] = np.where(
+    valid["Quantity"].gt(0), "Sale", "ReturnOrCancellation"
+)
+
+sales = valid.loc[valid["TransactionType"].eq("Sale")].copy()
+returns = valid.loc[
+    valid["TransactionType"].eq("ReturnOrCancellation")
+].copy()
+\end{lstlisting}
+\end{minipage}\par
+
+The 99th percentiles of quantity and unit price among the retained
+sales lines were 100 and 16.98, respectively. In both output tables,
+\code{HighQuantityOrPrice} is set when the absolute quantity exceeds
+100 or the unit price exceeds 16.98. Flagged lines remain in their
+respective tables.
+
+\subsubsection{Global Superstore}
+
+Text fields were trimmed, and order lines were checked for exact
+duplicates, missing required fields, invalid dates and invalid
+numeric values. All 51,290 lines in \code{Orders} passed the
+retention checks. US ZIP codes were padded to five digits where
+needed. Missing postal codes and negative profits were flagged,
+and the corresponding lines were retained.
+
+The market label \code{United States} in \code{Returns} was
+standardized to \code{US} before matching on \code{Order ID} and
+\code{Market}. A left join kept every order line and allowed at
+most one return registration per line. A matched key was marked
+as ambiguous when it covered more than one combination of
+customer ID, order date and country.
+
+\par\noindent
+\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Matching return registrations and flagging ambiguous keys},
+                   aboveskip=3pt, belowskip=3pt]
+KEY = ["Order ID", "Market"]
+returns["Market"] = returns.Market.replace({"United States": "US"})
+
+context_columns = KEY + ["Customer ID", "Order Date", "Country"]
+contexts = (
+    orders[context_columns].drop_duplicates()
+    .groupby(KEY, dropna=False)
+    .size().rename("OrderContextCount").reset_index()
+)
+
+lookup = returns[KEY].assign(ReturnRecordMatched=True)
+orders = orders.merge(lookup, on=KEY, how="left",
+                      validate="many_to_one")
+orders["ReturnRecordMatched"] = orders.ReturnRecordMatched.eq(True)
+orders = orders.merge(contexts, on=KEY, how="left",
+                      validate="many_to_one")
+orders["OrderKeyReused"] = orders.OrderContextCount.gt(1)
+orders["ReturnMatchAmbiguous"] = (
+    orders.ReturnRecordMatched & orders.OrderKeyReused
+)
+\end{lstlisting}
+\end{minipage}\par
+
+All 1,173 return registrations matched at least one order line.
+The matches flagged 3,043 lines, including 108 with ambiguous
+matches. The return register gives no product, returned quantity
+or refund amount for a registration. Matched lines therefore
+retained their original \code{Sales} and remained classified as
+\code{Sale}.
+
+The source \code{Sales} field already records the discounted line
+amount. The exported \code{UnitPrice} is the effective unit price,
+calculated as \code{Sales} divided by \code{Quantity}.
+\code{HighQuantityOrPrice} flags quantities above 11 or effective
+unit prices above 518.76. These cutoffs are the respective 99th
+percentiles of the retained order lines. Flagged lines remain in
+the sales table.
+
+\code{ProductIDNameConflict} flags product IDs with multiple names.
+\code{RegionOwnerMissing} flags lines whose region has no matching
+entry in \code{People}. The original product names and region labels
+were retained.
+
+\subsection{Shared Fields and Validation}
+\label{sec:prep-monetary-notation}
+
+The two cleaned sales tables begin with the same 16 column names.
+Table~\ref{tab:prep-field-map} shows the origins of selected shared
+fields. In 08ecomm, the recorded unit price is used to calculate
+the line amount. In Global Superstore, the recorded line amount
+already includes the discount and is used to derive the effective
+unit price.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Sources of selected shared fields}
+  \label{tab:prep-field-map}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Output field & 08ecomm & Global Superstore \\
+    \midrule
+    \code{InvoiceNo}   & \code{InvoiceNo}   & \code{Order ID} \\
+    \code{InvoiceDate} & \code{InvoiceDate} & \code{Order Date} \\
+    \code{StockCode}   & \code{StockCode}   & \code{Product ID} \\
+    \code{Description} & \code{Description} & \code{Product Name} \\
+    \code{CustomerID}  & \code{CustomerID}  & \code{Customer ID} \\
+    \code{Sales}       & Quantity multiplied by unit price & Recorded line amount \\
+    \code{UnitPrice}   & Recorded unit price & Line amount divided by quantity \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The cleaned sales tables total \pounds10,631,048.744 across 524,877 lines in 08ecomm and \$12,642,501.91 across 51,290 lines in Global Superstore, both measuring gross sales before return adjustment. Although neither raw file includes a currency column, each dataset uses a single unified currency: all domestic and international invoices in 08ecomm are recorded in British pounds sterling (GBP, \pounds)~\cite{uci-online-retail}, while all 147 countries in Global Superstore are recorded directly in nominal US dollars (USD, \$) rather than local currencies~\cite{tableau-global-superstore,cohen-global-superstore}. Within-dataset aggregation across countries therefore requires no currency conversion, whereas cross-dataset comparisons rely on dimensionless shares, rankings, and ratios rather than currency-converted totals. Labels such as \textit{original data unit} on figure axes and \textit{source-data units} in table notes refer to these native currencies (\pounds\ and \$).
+
+For 08ecomm, the verification script used \code{SourceRow} to
+confirm that each source record appeared exactly once across the
+four outputs in Table~\ref{tab:prep-rows}. It also recalculated
+\code{Sales} for every retained sale and every return or
+cancellation using the same four-decimal rounding rule.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Reconciliation of source and exported transaction lines}
+  \label{tab:prep-rows}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Outcome & 08ecomm & Global Superstore \\
+    \midrule
+    Source transaction lines & 541,909 & 51,290 \\
+    Retained sales lines & 524,877 & 51,290 \\
+    Returns or cancellations exported separately & 9,251 & \textemdash \\
+    Duplicate copies archived & 5,268 & 0 \\
+    Other exclusions & 2,513 & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+By first applicable reason, the 2,513 other 08ecomm exclusions comprise
+2,512 lines with nonpositive unit prices and one with an invalid
+invoice number format.
+
+\begin{samepage}
+  For Global Superstore, the verification script compared all 24
+  original \code{Orders} fields with their exported counterparts,
+  accounting for the documented formatting changes. It confirmed
+  that each of the 51,290 order lines appeared exactly once and
+  that all 178,312 units were preserved. The script also checked
+  the return matching keys and flags independently.\par
+\end{samepage}
+
+\subsection{Use in the Subsequent Analyses}
+
+The cleaning stage produced two sales tables with a shared set of transaction fields. Both tables report sales before return adjustment in their respective source monetary units. The exports also retain dataset-specific fields and include flags used in the analyses described below.
+
+\noindent\textbf{Customer distribution by country (Section 2).}
+The cleaned exports retain \code{CustomerID} and \code{Country} and flag missing customer IDs and unspecified countries. This makes records with identifiable customers and locations available for customer analysis while preserving the sales amounts on the 132,185 retained 08ecomm sales lines with missing customer IDs.
+
+\noindent\textbf{Geographic distribution of total sales (Section 3).}
+The exports retain the original geographic labels and amounts, including those under \code{Unspecified} and on lines flagged as service or adjustment. These retained lines support aggregation and reconciliation of total sales by country. The \code{HighQuantityOrPrice} flag makes high-quantity or high-price lines identifiable for the sensitivity analysis.
+
+\noindent\textbf{Best-selling products (Section 4).}
+The exports retain product codes, descriptions, quantities and sales amounts. In 08ecomm, \code{IsServiceOrAdjustment} identifies 2,306 service or adjustment lines, making it possible to isolate the 522,571 merchandise lines while keeping the full sales export intact.
+
+\noindent\textbf{Daily, weekly, and monthly sales (Section 5).}
+Both exports store transaction dates under \code{InvoiceDate} and preserve the original observation periods. The 08ecomm export ends on 9 December 2011, which identifies the last month as only partially covered.
+
+\noindent\textbf{Pricing, margin, and basket structure (Section 6).}
+Cleaning preserved 08ecomm's recorded unit prices and Global Superstore's recorded \code{Sales}, \code{Discount} and \code{Profit}. It also exported Global Superstore's effective \code{UnitPrice}, calculated from the recorded sales amount and quantity. For basket analysis, the exports preserve order identifiers and product details, along with the market, customer, date and country fields that help distinguish reused order numbers in Global Superstore.

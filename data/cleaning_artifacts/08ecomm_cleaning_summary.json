@@ -44,9 +44,6 @@
   "sales_countries_including_unspecified": 38,
   "sales_missing_description": 0,
   "sales_service_or_adjustment_rows": 2306,
-  "gross_positive_line_amount": 10631048.744,
-  "signed_return_line_amount": -893979.73,
-  "signed_combined_line_amount": 9737069.014,
   "outlier_flag_thresholds": {
     "quantity_sales_p99": 100.0,
     "unit_price_sales_p99": 16.98
@@ -57,7 +54,7 @@
   "notes": [
     "Exact duplicate removal assumes identical full rows are repeated records; no line ID is supplied.",
     "Gross sales exclude returns. Concatenate sales and returns for signed net transaction amounts.",
-    "Signed net transaction amounts are not accounting profit and exclude invalid/free/adjustment rows.",
+    "Both the sales and returns exports retain service or adjustment lines that pass the cleaning rules.",
     "Customer counts use distinct nonmissing CustomerID; unidentified sales remain in sales totals.",
     "Country labels are preserved; Unspecified is an unknown category, not a real country.",
     "Service/adjustment flags identify known codes only; validate other unusual codes before product ranking.",

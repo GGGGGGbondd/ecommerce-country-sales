@@ -1,0 +1,438 @@
+% !TeX root = ../../report.tex
+\section{Geographic Distribution of Total Sales}
+
+\subsection{Problem Analysis}
+
+How are sales distributed across countries in 08ecomm and Global Superstore, and which geographic labels account for the largest shares? We rank each dataset in its own monetary notation and compare geographic concentration using sales shares. The two datasets cover different periods and markets, so the comparisons describe the recorded transactions.
+
+\subsection{Data and Methods}
+
+\subsubsection{Sales Scope and Definition}
+
+The analysis uses every sales line in the cleaned exports described in Section~\ref{sec:data-preparation}. This includes rows marked \texttt{IsServiceOrAdjustment}, such as postage and adjustments in 08ecomm. The time analysis in Section~5 uses the same scope. The product analysis in Section~4 and the basket analysis in Section~6 use a merchandise-only scope, so their 08ecomm totals are lower by \pounds383,143.611.
+
+For 08ecomm, the cleaning stage computed \texttt{Sales} as \texttt{Quantity} times \texttt{UnitPrice}, rounded to four decimal places. For Global Superstore, the analysis uses the recorded \texttt{Sales} field from Tableau's 2011--2014 \texttt{Orders} workbook. Monetary notation follows Section~\ref{sec:prep-monetary-notation}, and cross-dataset comparisons use shares.
+
+The totals measure sales before return adjustment. The report-wide Limitations section explains the return records available for each dataset.
+
+\subsubsection{Geographic Labels and Comparison Sets}
+\label{sec:country-comparison-sets}
+
+The original geographic label is preserved in \texttt{Country\_Original}. To ensure consistent formatting, leading and trailing whitespace is removed to create \texttt{Country\_Normalized}. For comparisons between the two datasets, three aliases are harmonized in \texttt{Country\_Comparable}, namely EIRE to Ireland, USA to United States, and RSA to South Africa. The original normalized labels remain unchanged for within-dataset summaries.
+
+Three special labels, \texttt{Unspecified}, \texttt{European Community} and \texttt{Channel Islands}, are retained in the overall sales summaries but excluded from cross-dataset comparison. The \texttt{IsSpecialLabel} flag identifies these labels, while \texttt{IsComparableCountry} marks all other labels as eligible for comparison. Missing and blank country labels are checked separately through runtime validation before the comparison summaries are generated.
+
+Two comparison sets are constructed from the eligible geographic labels. The union includes all eligible labels observed in either dataset, allowing dataset-specific labels to remain visible. The intersection includes only labels observed in both datasets, providing a comparison based on a shared set of geographic labels.
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[
+    style=analysispython,
+    caption={Geographic label normalization and classification},
+    label={lst:country-normalization}
+]
+COUNTRY_MAPPING = {
+    "EIRE": "Ireland",
+    "USA": "United States",
+    "RSA": "South Africa",
+}
+
+SPECIAL_LABELS = {
+    "Unspecified",
+    "European Community",
+    "Channel Islands"
+}
+
+df["Country_Original"] = df["Country"]
+df["Country_Normalized"] = (
+    df["Country_Original"].astype("string").str.strip()
+)
+df["Country_Comparable"] = (
+    df["Country_Normalized"].replace(COUNTRY_MAPPING)
+)
+df["IsSpecialLabel"] = (
+    df["Country_Normalized"].isin(tuple(SPECIAL_LABELS))
+)
+df["IsComparableCountry"] = ~df["IsSpecialLabel"]
+\end{lstlisting}
+\end{minipage}\par
+
+\subsubsection{Sales Aggregation and Share Calculation}
+
+Within each dataset, sales are grouped by geographic label and summed. Each label's share divides its sales by the sum across all labels. This includes special labels such as \texttt{Unspecified}, \texttt{European Community} and \texttt{Channel Islands}.
+
+For cross-dataset comparisons, the three special labels are excluded from each dataset. Sales are then grouped by harmonized geographic labels, and each label's share is calculated using the total sales of the remaining labels within its own dataset.
+
+We calculate the share of sales across all labels, the share across eligible labels, and the share within the set of eligible labels observed in both datasets. The denominator is calculated separately for each dataset.
+
+\begin{equation}
+\text{SalesShareAll}_i =
+\frac{\text{TotalSales}_i}
+{\sum_{j \in L_{\text{all}}}\text{TotalSales}_j}
+\end{equation}
+
+\begin{equation}
+\text{ComparableSalesShare}_i =
+\frac{\text{ComparableSales}_i}
+{\sum_{j \in L_{\text{comp}}}\text{ComparableSales}_j}
+\end{equation}
+
+\begin{equation}
+\text{MatchedSalesShare}_{d,c}
+=
+\frac{\text{ComparableSales}_{d,c}}
+{\sum_{j \in C}\text{ComparableSales}_{d,j}}
+\end{equation}
+
+Here $L_{\text{all}}$ contains all geographic labels in the cleaned sales export. For each dataset, $L_{\text{comp}}$ contains the labels observed in that dataset after harmonizing country names and excluding \texttt{Unspecified}, \texttt{European Community} and \texttt{Channel Islands}. The set $C$ contains the labels common to the two $L_{\text{comp}}$ sets. The subscript $d$ identifies the dataset.
+
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[
+    style=analysispython,
+    caption={Sales aggregation and share calculation},
+    label={lst:sales-aggregation}
+]
+# Group all retained sales lines for the within-dataset summary.
+# In summarize_country_sales()
+summary = (
+    df.groupby(
+        ["Country_Normalized", "Country_Comparable", "IsSpecialLabel"],
+        dropna=False,
+        as_index=False,
+    )
+    .agg(TotalSales=("Sales", "sum"))
+    .rename(columns={"Country_Normalized": "Country"})
+    .sort_values(["TotalSales", "Country"], ascending=[False, True])
+    .reset_index(drop=True)
+)
+
+total_sales = summary["TotalSales"].sum()
+summary["SalesShareAll"] = summary["TotalSales"] / total_sales
+
+# Comparable sales summary in comparable_country_summary()
+comparable = df.loc[df["IsComparableCountry"]].copy()
+summary = (
+    comparable.groupby("Country_Comparable", as_index=False)
+    .agg(ComparableSales=("Sales", "sum"))
+    .rename(columns={"Country_Comparable": "Country"})
+    .sort_values(["ComparableSales", "Country"], ascending=[False, True])
+    .reset_index(drop=True)
+)
+
+total = summary["ComparableSales"].sum()
+summary["ComparableSalesShare"] = summary["ComparableSales"] / total
+\end{lstlisting}
+\end{minipage}\par
+
+
+\begin{table}[htbp]
+\centering
+\caption{Main fields used in the country-sales analysis.}
+\label{tab:country-sales-fields}
+\small
+\begin{tabular}{@{}p{0.29\linewidth}p{0.67\linewidth}@{}}
+\toprule
+Field & Meaning \\
+\midrule
+\texttt{Sales}
+& 08ecomm quantity multiplied by unit price, or Global Superstore's retained exported sales value. \\
+
+\texttt{Country\_Normalized}
+& Whitespace-normalized original geographic label used for overall summaries. \\
+
+\texttt{Country\_Comparable}
+& Harmonized geographic label used for cross-dataset comparisons. \\
+
+\texttt{IsSpecialLabel}
+& Flag identifying Unspecified, European Community and Channel Islands. \\
+
+\texttt{IsComparableCountry}
+& Flag indicating whether a label is eligible for cross-dataset comparison. \\
+
+\texttt{IsServiceOrAdjustment}
+& Identifies service or adjustment lines retained in the sales totals. \\
+
+\texttt{TotalSales}
+& Sales for each geographic label, including special labels. \\
+
+\texttt{SalesShareAll}
+& Share of sales across all geographic labels. \\
+
+\texttt{ComparableSales}
+& Sales for each eligible geographic label. \\
+
+\texttt{ComparableSalesShare}
+& Share of sales using only eligible geographic labels as the denominator. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\subsection{Results and Interpretation}
+
+\subsubsection{Dataset Overview and Leading Geographic Labels}
+
+
+\begin{table}[htbp]
+\centering
+\caption{Overview of retained sales lines and geographic concentration.}
+\label{tab:dataset-overview}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Measure & 08ecomm & Global Superstore \\
+\midrule
+Cleaned sales lines & 524,877 & 51,290 \\
+Geographic labels & 38 & 147 \\
+Total sales before return adjustment & \pounds10,631,048.744 & \$12,642,501.910 \\
+Sales lines flagged as service or adjustment & 2,306 & 0 \\
+Sales on those flagged lines (included above) & \pounds383,143.611 & \$0.000 \\
+Highest-sales label & United Kingdom & United States \\
+Highest-label share & 84.57\% & 18.17\% \\
+Top-five share & 94.04\% & 42.80\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In 08ecomm, lines flagged as service or adjustment represent 3.60\% of total sales (Table~\ref{tab:dataset-overview}). Figure~\ref{fig:top15} ranks geographic labels by total sales within each dataset. The United Kingdom accounts for 84.57\% of 08ecomm sales across all labels. The United States leads Global Superstore, followed by Australia, France, China and Germany.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth,height=.54\textheight,keepaspectratio]
+    {parts/2/figures/fig1_top15_sales.png}
+\caption{Top 15 geographic labels by sales before return adjustment in Dataset A (08ecomm) and Dataset B (Global Superstore). The axes show millions in each dataset's monetary notation, and the bars show full amounts rounded to whole units. EIRE is the original 08ecomm label for Ireland.}
+\label{fig:top15}
+\end{figure}
+
+\subsubsection{Sales Concentration}
+
+For each dataset, geographic labels are ranked by total sales in descending order. The cumulative sales share at rank $k$ is calculated as:
+
+\[
+C_k = \frac{\sum_{i=1}^{k} S_i}
+{\sum_{i=1}^{N} S_i}
+\]
+
+where $S_i$ is the sales amount of the geographic label at rank $i$, and $N$ is the number of labels in the cleaned sales export. The 80\% threshold is defined as the first rank at which the cumulative sales share reaches or exceeds 0.80. This calculation uses all geographic labels, including special labels, and is performed separately for each dataset.
+
+The cumulative sales share is calculated using the following code:
+
+
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[
+    style=analysispython,
+    caption={Cumulative sales share and 80 percent threshold calculation},
+    label={lst:sales-concentration}
+]
+# In summarize_country_sales()
+summary["CumulativeSalesShareAll"] = (
+    summary["SalesShareAll"].cumsum()
+)
+
+# In plot_pareto()
+full_idx80 = (
+    int(np.argmax(
+        summary["CumulativeSalesShareAll"].to_numpy() >= 0.8
+    )) + 1
+)
+\end{lstlisting}
+\end{minipage}\par
+
+
+Figure~\ref{fig:sales-concentration} shows that 08ecomm reaches the 80\% threshold at the first-ranked label, whereas Global Superstore reaches it at the 25th label. This indicates a much higher concentration of sales in the leading geographic label in 08ecomm, while Global Superstore's sales are distributed across a larger number of geographic labels.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{parts/2/figures/fig2_pareto_sales.png}
+    \caption{Cumulative sales share by geographic rank in Dataset A (08ecomm) and Dataset B (Global Superstore). Markers indicate the first rank that reaches or exceeds 80\% of sales.}
+    \label{fig:sales-concentration}
+\end{figure}
+
+\subsubsection{Comparison Across Eligible Geographic Labels}
+
+To compare the geographic sales composition of the two datasets, the analysis uses the \texttt{ComparableSalesShare} calculated separately for each dataset. This expresses each geographic label's sales as a proportion of the total sales across eligible non-special labels, allowing their relative sales contributions to be compared without relying on absolute sales amounts.
+
+An outer merge on the harmonized label builds the union defined in Section~\ref{sec:country-comparison-sets}. For each label, the sales shares from the two datasets are added to calculate a \texttt{UnionSelectionScore}. The score is used only to select and order the 12 labels displayed in Figure~\ref{fig:union-comparison}.
+
+The selection score is calculated as:
+
+\begin{equation}
+U_c = p_{A,c} + p_{B,c}
+\end{equation}
+
+where $p_{A,c}$ and $p_{B,c}$ represent the sales shares of geographic label $c$ in 08ecomm ($A$) and Global Superstore ($B$), respectively. Missing shares are treated as zero when calculating the selection score, while the original missing values are retained for visualization.
+
+The following code shows how the union is constructed and how the 12 labels are selected.
+
+
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[
+    style=analysispython,
+    caption={Union comparison and selection of leading geographic labels},
+    label={lst:union-comparison}
+]
+a, b = comparable.values()
+
+comparison = a.merge(
+    b, on="Country", how="outer", suffixes=("_A", "_B")
+)
+
+comparison["UnionSelectionScore"] = (
+    comparison[["ComparableSalesShare_A", "ComparableSalesShare_B"]]
+    .fillna(0)
+    .sum(axis=1)
+)
+
+view = (
+    comparison.sort_values("UnionSelectionScore", ascending=False)
+    .head(12)
+    .sort_values("UnionSelectionScore")
+)
+\end{lstlisting}
+\end{minipage}\par
+
+
+Figure~\ref{fig:union-comparison} compares the sales shares of the selected geographic labels across the two datasets. Solid markers indicate labels observed in the corresponding dataset, while hollow markers indicate labels that are not present. Connecting lines are drawn only for labels observed in both datasets, allowing their sales shares to be compared directly.
+
+The comparison reveals substantial differences in the sales shares of individual geographic labels. For example, the United Kingdom accounts for 84.78\% of eligible sales in 08ecomm, compared with only 4.18\% in Global Superstore. Several other selected labels, including China, Mexico, India and Indonesia, are observed only in Global Superstore.
+
+However, these shares are calculated using all eligible labels within each dataset. To examine the sales composition over the same set of geographic labels, the following section restricts the comparison to labels observed in both datasets and recalculates their sales shares.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]
+    {parts/2/figures/fig3_comparable_sales_share.png}
+    \caption{Sales shares for 12 geographic labels selected from the union of Dataset A (08ecomm) and Dataset B (Global Superstore). Each dataset uses sales across all its eligible labels as the denominator.}
+    \label{fig:union-comparison}
+\end{figure}
+
+\FloatBarrier
+\subsubsection{Comparison Within Shared Geographic Labels}
+
+The two datasets share 31 eligible geographic labels. Four eligible labels appear only in 08ecomm, accounting for 0.24\% of its total comparable sales, while 116 labels appear only in Global Superstore, accounting for 44.56\% of its total comparable sales. Therefore, the shared labels account for 99.76\% of 08ecomm's comparable sales and 55.44\% of Global Superstore's.
+
+To compare sales composition within the same geographic scope, the analysis retains only the 31 shared labels and recalculates the sales share for each dataset using the total sales of these shared labels as the denominator.
+
+Figure~\ref{fig:matched-comparison} presents the recalculated sales shares for all 31 shared labels. The connecting lines show the difference in percentage points for each label.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth,height=.62\textheight,keepaspectratio]
+    {parts/2/figures/fig4_matched_country_shares.png}
+    \caption{Sales shares within the 31 shared geographic labels in Dataset A (08ecomm) and Dataset B (Global Superstore). The right panel uses a 0--2\% scale to highlight labels with shares of at most 2\% in both datasets.}
+    \label{fig:matched-comparison}
+\end{figure}
+\FloatBarrier
+
+Figure~\ref{fig:matched-comparison} shows that the two datasets retain markedly different sales compositions even when restricted to the same geographic labels. 08ecomm is overwhelmingly dominated by the United Kingdom, which accounts for 84.98\% of sales within the shared-label set, compared with only 7.54\% in Global Superstore. In contrast, Global Superstore is led by the United States (32.78\%), followed by Australia (13.20\%), France (12.26\%) and Germany (8.97\%), all of which contribute considerably smaller shares in 08ecomm. The Netherlands and Ireland account for larger shares in 08ecomm: the Netherlands contributes 2.70\% in 08ecomm and 1.11\% in Global Superstore, while Ireland contributes 2.68\% and 0.24\%, respectively.
+
+The UK's share of 08ecomm sales rises from 84.57\% across all labels to 84.78\% across eligible labels (Figure~\ref{fig:union-comparison}) and 84.98\% within the shared labels. The UK sales amount is identical at each step. The denominator decreases as the comparison set narrows.
+
+The two datasets cover different periods and track different sets of transactions. These shares describe the geographic sales composition of the two samples and do not establish differences in overall market performance or changes over time.
+
+\subsubsection{Sensitivity Analysis}
+
+To examine whether records with unusually high quantities or unit prices affect the geographic sales distribution, a sensitivity analysis was conducted for both datasets. The analysis uses the \texttt{HighQuantityOrPrice} flag supplied by the cleaning stage. The thresholds are each dataset's 99th percentiles. For 08ecomm, a record was flagged if its quantity exceeded 100 or its unit price exceeded 16.98. For Global Superstore, the corresponding thresholds were 11 for quantity and 518.76 for effective unit price (calculated as \texttt{Sales} divided by \texttt{Quantity}). Since the thresholds are dataset-specific, the analysis examines the sensitivity of each dataset independently rather than applying a common absolute definition of extreme values.
+
+In 08ecomm, 9,918 sales lines are flagged, accounting for \pounds2,520,542.210 (23.71\%). Global Superstore has 954 flagged lines, accounting for \$1,510,273.548 (11.95\%). The baseline includes all retained sales lines. The second scenario excludes the flagged lines and recalculates geographic shares.
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[
+    style=analysispython,
+    caption={Setting up the sensitivity scenarios with HighQuantityOrPrice},
+    label={lst:outlier-sensitivity}
+]
+flagged = read_boolean_flag(df, "HighQuantityOrPrice")
+rows = []
+for label, view in [
+    ("All cleaned sales lines", df),
+    ("Excluding flagged sales lines", df.loc[~flagged]),
+]:
+    if view.empty:
+        raise ValueError(f"{dataset_label}: no lines remain for {label}")
+    summary = summarize_country_sales(view)
+\end{lstlisting}
+\end{minipage}\par
+
+Table~\ref{tab:outlier-sensitivity} compares the results before and after excluding the flagged records.
+
+\begin{table}[htbp]
+\centering
+\small
+\setlength{\tabcolsep}{3.8pt}
+\caption{Sensitivity of sales distribution to the HighQuantityOrPrice flag.}
+\label{tab:outlier-sensitivity}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Dataset & Scenario & Rows & Total Sales & Top-label Share & Top-five Share \\
+\midrule
+08ecomm & All cleaned lines & 524,877 & \pounds10,631,048.744 & 84.57\% & 94.04\% \\
+08ecomm & Excluding flagged & 514,959 & \pounds8,110,506.534 & 85.31\% & 94.37\% \\
+Global Superstore & All cleaned lines & 51,290 & \$12,642,501.910 & 18.17\% & 42.80\% \\
+Global Superstore & Excluding flagged & 50,336 & \$11,132,228.361 & 16.65\% & 42.24\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The leading geographic label remains unchanged after exclusion: the United Kingdom for 08ecomm and the United States for Global Superstore. For 08ecomm, the top-label share increases from 84.57\% to 85.31\%, while the top-five share increases from 94.04\% to 94.37\%. The number of labels required to reach 80\% of cumulative sales remains one. For Global Superstore, the top-label share decreases from 18.17\% to 16.65\%, and the top-five share decreases from 42.80\% to 42.24\%. The number of labels required to reach 80\% decreases from 25 to 24.
+
+The leading label in each dataset and the contrast in geographic concentration persist after exclusion. The flag identifies unusually high observed quantities or prices, so the main results include those transactions.
+
+
+
+\subsubsection{Validation and Evidence}
+
+The program checks all retained sales rows for invalid sales, missing or blank geographic labels and invalid dates. It verifies that grouped sales match row-level totals, that shares sum to one and that \texttt{groupby} agrees with the pivot table.
+
+The analysis checks row counts against the cleaning summary and audit, and checks sales totals against the verification files. A second read of the same cleaned CSV checks the country totals for consistency. Section~\ref{sec:data-preparation} describes the checks against the original files.
+
+The test suite contains six test methods covering invalid-data detection, country-label treatment, sales aggregation, cross-dataset comparison, sensitivity-analysis calculations and validation using the actual datasets. Assertions check expected results for both datasets, including cleaned sales totals, flagged-record counts and sales values after exclusion.
+
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[
+    style=analysispython,
+    caption={Selected assertions from the unit tests.},
+    label={lst:validation-tests}
+]
+# Check the sensitivity result against the full 08ecomm baseline.
+self.assertEqual(
+    int(high_quantity_or_price.iloc[0]["HighQuantityOrPriceRows"]),
+    9918,
+)
+self.assertAlmostEqual(
+    float(high_quantity_or_price.iloc[1]["TotalSales"]),
+    8110506.534,
+    places=3,
+)
+self.assertAlmostEqual(
+    float(high_quantity_or_price_b.iloc[1]["TotalSales"]),
+    11132228.36142,
+    places=5,
+)
+\end{lstlisting}
+\end{minipage}\par
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Reported validation outcomes.}
+\label{tab:validation-outcomes}
+\begin{tabular}{@{}p{0.52\linewidth}cc@{}}
+\toprule
+Check & 08ecomm & Global Superstore \\
+\midrule
+Invalid dates & 0 & 0 \\
+Negative sales & 0 & 0 \\
+Grouped total agrees with row total & Pass & Pass \\
+Sales shares sum to one within tolerance & Pass & Pass \\
+Groupby agrees with pivot-table results & Pass & Pass \\
+Full cleaned-export reconciliation & Pass & Pass \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+\subsubsection{Section Findings}
+
+The United Kingdom accounts for 84.57\% of 08ecomm sales, while the United States leads Global Superstore with 18.17\%. The full rankings reach 80\% at one and 25 geographic labels, respectively. The two datasets show this contrast within their 31 shared labels, and the leading labels remain the same when high-quantity or high-price sales lines are excluded.

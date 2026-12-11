@@ -1,0 +1,18 @@
+# Day -------------------------------------------------------------------
+daily = (df.groupby("Date")
+           .agg(revenue=("Sales", "sum"), orders=("InvoiceNo", "nunique"))
+           .reset_index().sort_values("Date"))
+
+# Week: W-SUN labels a week by its Sunday end, i.e. weeks start on Monday.
+df["WeekStart"] = df["InvoiceDate"].dt.to_period("W-SUN").dt.start_time
+weekly = (df.groupby("WeekStart")
+            .agg(revenue=("Sales", "sum"), orders=("InvoiceNo", "nunique"),
+                 trading_days=("Date", "nunique"))
+            .reset_index().sort_values("WeekStart"))
+
+# Month ------------------------------------------------------------------
+df["MonthStart"] = df["InvoiceDate"].dt.to_period("M").dt.start_time
+monthly = (df.groupby("MonthStart")
+             .agg(revenue=("Sales", "sum"), orders=("InvoiceNo", "nunique"),
+                  trading_days=("Date", "nunique"))
+             .reset_index().sort_values("MonthStart"))

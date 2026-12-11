@@ -1,0 +1,16 @@
+# A 7-day centred mean on a calendar that keeps the closed days as NaN.
+# rolling().mean() skips NaN, so the average is taken over open days only;
+# filling them with zero would bend the line down every Saturday.
+on_calendar = daily.set_index("Date").reindex(calendar)
+daily["ma7"] = daily["Date"].map(
+    on_calendar["revenue"].rolling(7, center=True, min_periods=3).mean())
+
+# A full week has as many open days as the busiest week (six for 08ecomm).
+weekly["incomplete"] = weekly["trading_days"] < weekly["trading_days"].max()
+
+# A month is incomplete when the export boundary falls inside it; the per-day
+# rate is what makes an 8-day December comparable with a 26-day November.
+monthly["revenue_per_day"] = monthly["revenue"] / monthly["trading_days"]
+first, last = df["Date"].min(), df["Date"].max()
+monthly["incomplete"] = monthly["MonthStart"].apply(
+    lambda m: m < first or (m + pd.offsets.MonthEnd(0)) > last)

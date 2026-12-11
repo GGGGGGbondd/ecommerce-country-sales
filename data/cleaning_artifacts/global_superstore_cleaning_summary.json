@@ -1,7 +1,7 @@
 {
-  "source_file": "Global Superstore.csv",
-  "detected_format": "Excel XLS (OLE/BIFF), despite .csv extension",
-  "source_sha256": "3c324236985911e6453ae823e52ad5025c53a0202bda51eddf2d056a2cfc3bc0",
+  "source_file": "Global Superstore.xls",
+  "detected_format": "Excel XLS (OLE/BIFF)",
+  "source_sha256": "851d98f3f47ee44e33450c2f4cebbb4313982fbff726980d63477806e7cebfd8",
   "input_rows_by_sheet": {
     "Orders": 51290,
     "Returns": 1173,
@@ -114,12 +114,6 @@
   "countries": 147,
   "order_date_min": "2011-01-01 00:00:00",
   "order_date_max": "2014-12-31 00:00:00",
-  "totals": {
-    "Sales": 12642501.909880001,
-    "Profit": 1467457.29128,
-    "Quantity": 178312.0,
-    "Shipping Cost": 1352815.7034
-  },
   "row_coverage_and_no_join_expansion": "PASS",
   "original_sales_quantity_profit_shipping_preserved": "PASS",
   "input_sha256_unchanged": "PASS",
@@ -135,6 +129,6 @@
     "People AMEA and Orders EMEA are preserved as unresolved labels, not automatically equated.",
     "Customer names can share multiple IDs; no identity merging was inferred.",
     "Product IDs with multiple names are flagged; no product renaming was inferred.",
-    "Currency units follow the supplied amounts; no conversion or unverified currency label is added."
+    "Currency units follow the supplied USD amounts; no currency conversion is applied."
   ]
 }

@@ -1,0 +1,9 @@
+第 5 节时间分析
+项目根目录的 report.tex 是合并报告入口，第 5 节正文在 parts/5/section.tex。
+图表在 parts/5/figures/，代码片段在 parts/5/code_excerpts/。
+正式提交版以项目根目录的 10_Group10.pdf 为准。
+
+从项目根目录运行：
+  python parts/5/Ecommerce_Group_Project/code/time_analysis.py
+命令末尾可加 A 或 B，只运行对应的数据集。脚本读取根目录的 data/cleaned/，生成结果到 parts/5/Ecommerce_Group_Project/outputs/time/。
+依赖：pandas、matplotlib。运行数据集 B 还需要 statsmodels（复核使用 0.15.0）。季节指数表为 B_seasonality_index.csv，STL、分类指数和黑色星期五周的结果见终端输出。

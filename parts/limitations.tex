@@ -1,0 +1,31 @@
+% !TeX root = ../report.tex
+\section*{Limitations}
+\phantomsection\addcontentsline{toc}{section}{Limitations}
+
+\subsection*{Customer Distribution by Country}
+
+The customer counts cover the full observation period. Changes in customer numbers or their distribution across countries by year or season, including during holiday promotions, remain unexplored.
+
+\subsection*{Geographic Distribution of Total Sales}
+
+The geographic analysis measures the amount recorded on all retained sales lines before return adjustment. In 08ecomm, returns and cancellations are stored separately from the positive sales export. In Global Superstore, the analysis retains the recorded sales amounts on the 3,043 order lines linked to return registrations, including 108 ambiguous matches. The registrations lack the returned quantities and refund amounts needed to adjust line sales.
+
+The datasets also differ in time periods, geographic coverage, customer populations, product mixes and source-field definitions. Because 08ecomm records 13 months of UK-centered wholesale invoices in pounds sterling (\pounds) whereas Global Superstore records four years of synthetic global retail orders in nominal US dollars (\$), absolute sales totals are not directly compared or converted across datasets. The comparison therefore focuses on within-dataset rankings and normalized sales shares. In addition, a geographic label absent from a dataset indicates only that it was not observed in the retained sample, not that the wider market had no sales in that location.
+
+\subsection*{Best-Selling Products}
+
+The datasets cover different periods and contain different product mixes, so the comparison focuses on within-dataset shares and ranking patterns. The low and high price bands describe a product's relative position within its own dataset. Units sold and units per order describe sales volume and order size. Assessing customer reach and the frequency of repeat purchases requires further analysis by customer and order.
+
+\subsection*{Daily, Weekly, and Monthly Sales}
+
+08ecomm covers one complete Christmas period and a second December cut short on 9 December. The final month averages \pounds79,724 per trading day, falling to \pounds58,665 when the \pounds168,470 invoice is removed. This illustrates how sensitive the rate for an eight-day period is to one invoice.
+
+Global Superstore totals retain the 3,043 order lines linked to return registrations. These lines account for \$818,044 (6.5\% of sales). The registrations do not identify returned quantities or refund amounts, so a net sales adjustment cannot be calculated. Sundays contribute only 1.8\% of recorded sales, and faster growth in particular months may resemble seasonality.
+
+The datasets cover different periods and monetary units. The seasonal index uses monthly sales totals, which still reflect the number of days in a month. The STL decomposition describes the 48 observed months of Global Superstore and provides no forecast or causal estimate.
+
+\subsection*{Further Findings: Pricing, Margin, and Basket Structure}
+
+The 08ecomm comparison requires repeat observations at both price levels and has no cost or profit measure. In Global Superstore, discount bands contain different products and markets. The band totals describe the sales that occurred and cannot establish how many units the same item would have sold at a different discount.
+
+The basket groups are defined by order-sales percentiles within each dataset. Ratios of group medians describe basket composition in the observed data. They do not estimate the causal effect of changing prices, product variety, or units per product.
